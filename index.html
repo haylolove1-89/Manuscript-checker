@@ -48,7 +48,7 @@ h2{font-size:26px;line-height:1.15;margin:20px 0 6px}
 #status{font-size:15px;color:var(--soft);margin:0 0 14px;min-height:1em}
 details{border:1.5px solid var(--line);border-radius:12px;padding:4px 14px;margin:0 0 40px}
 summary{font-weight:600;min-height:44px;display:flex;align-items:center;cursor:pointer}
-#myWords{width:100%;min-height:140px;font:16px/1.5 Inter,sans-serif;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-bottom:12px}
+#myWords,#voices{width:100%;min-height:140px;font:16px/1.5 Inter,sans-serif;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-bottom:12px}
 </style>
 <section id="write" class="wrap">
 <p class="note" id="sampleNote" hidden>Sample text is loaded below. Replace it with your own chapter.</p>
@@ -57,6 +57,7 @@ summary{font-weight:600;min-height:44px;display:flex;align-items:center;cursor:p
 <div class="btns">
 <button class="pri" id="go">Check my writing</button>
 <button id="rwSel" class="needsClaude">Rewrite selected text</button>
+<button id="vSel" class="needsClaude">Character voice for selected text</button>
 <label class="btn" for="file">Open manuscript or chapters</label><input type="file" id="file" accept=".docx,.txt,.md,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden>
 <button id="copy">Copy text</button>
 <button id="clear">Clear</button>
@@ -67,10 +68,28 @@ summary{font-weight:600;min-height:44px;display:flex;align-items:center;cursor:p
 <p class="msg">One word per line. Spellcheck skips these. Story names like Jasper, Whitlock, Maebeth and Abel and Southern words like y'all and fixin' are already included.</p>
 <textarea id="myWords" aria-label="My words, one per line" spellcheck="false"></textarea>
 </details>
+<details>
+<summary>My characters and their voices</summary>
+<p class="msg">One character per line: name, a colon, then how they talk. The “character voice” button uses these notes. Add or change anything.</p>
+<textarea id="voices" aria-label="Characters and voice notes, one per line" spellcheck="true"></textarea>
+</details>
 </section>
 
 <style>
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips{margin:12px 0}
+.chips label{display:block;font-weight:600;margin-bottom:6px}
+#rep{width:100%;max-width:520px;min-height:48px;font:16px Inter,sans-serif;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.card{background:var(--card);border-radius:16px;padding:18px;margin:8px 0 12px}
+.card .prog{margin:0 0 12px}
+.card .where{font-size:14px;color:var(--soft);margin:0 0 10px}
+.card .sent{font:19px/1.7 Literata,Georgia,serif;margin:0 0 14px}
+.card .sent b{background:var(--mk);border-bottom:2px solid var(--acc);font-weight:600;border-radius:3px;padding:0 2px}
+.card ul{margin:0;padding-left:20px}
+.card li{margin:4px 0}
+.choices{position:sticky;bottom:0;background:var(--bg);padding:10px 0 14px;display:grid;gap:10px;border-top:1px solid var(--line)}
+.choices button{width:100%;justify-content:flex-start;text-align:start;min-height:52px}
+.choices .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choices .row2 button{justify-content:center}
 .chips button{min-height:44px;padding:8px 14px;font-size:15px;border-radius:999px}
 .chips button[aria-selected=true]{background:var(--band);color:#fff;border-color:var(--band)}
 .chips b{background:var(--acc);color:#1a0b07;border-radius:999px;padding:0 8px;font-size:13px}
@@ -105,7 +124,7 @@ mark.flash{outline:3px solid var(--acc)}
 </style>
 <section id="review" class="wrap" hidden>
 <div id="scopeBar" hidden><label for="scope">What to check</label><select id="scope"></select></div>
-<div class="chips" id="chips" role="tablist" aria-label="Reports"></div>
+<div class="chips" id="chips"></div>
 <div id="panel"></div>
 </section>
 
@@ -140,6 +159,7 @@ const CATS=[
 ['claude',"Claude's notes",'A deeper read by Claude for grammar, clarity, AI-sounding phrasing, British drift and continuity slips inside the chapter. It keeps Southern idiom, dialect and jokes. This uses your Claude plan.'],
 ['spelling','Spelling','Words not in the American English dictionary. Tap Suggest for fixes, or add names and dialect to My words.'],
 ['lt','Grammar engine','A full free grammar checker (LanguageTool) for tense, agreement, commas and word choice. Your text goes to LanguageTool’s servers to be checked. It runs slowly on purpose to stay inside their free limits.'],
+['clunk','Clunk spotter','Sentences that read awkwardly: roundabout phrasing like “gave a nod”, slow “There was” openers, chains of “and” or “of”, pronoun tangles, and -ing openers that bend the timing. Leave them in dialogue when that is how the character talks.'],
 ['grammar','Grammar','Slips like doubled words, “could of”, “its a”, a or an, stray spaces and missing capitals.'],
 ['ai','AI tells','Phrasing that makes prose read as machine-written: stock phrases, “not X but Y” contrasts, heavy em dashes, strings of fragments. Fixing these makes the voice yours. No checker can promise a detector result, since detectors are unreliable.'],
 ['story','Story checks','Your rules for Unbound by the Southern Sun: Abel’s spelling, the family names, no werewolves, Edward never hearing Bella, outfits already worn, and lines that tell instead of showing the words.'],
@@ -186,7 +206,7 @@ const WEAK=['very','really','just','quite','rather','somewhat','actually','basic
 const FILTER=['could (?:see|hear|feel|smell|tell)','felt','feel','feels','saw','sees','heard','hears','noticed','notices','realized','realised','realizes','wondered','watched','seemed','seems','knew','decided'];
 const CLICHE=['at the end of the day','in the nick of time','heart skipped a beat','time stood still','dead of night','like the plague','crystal clear','cold as ice','white as a (?:ghost|sheet)','pale as a ghost','in the blink of an eye','blood ran cold','(?:shiver|chill)s? (?:ran|run|runs) down','butterflies in (?:her|his|my|their) stomach','tears streamed down','jaw dropped','only time will tell','fit as a fiddle','calm before the storm','last but not least','better late than never','easier said than done','every fib(?:er|re) of','orbs','the rest is history','all hell broke loose','scared to death','head over heels','as luck would have it','without a doubt','little did (?:she|he|I|they|we) know','sight for sore eyes','dark and stormy','piercing (?:blue|green|gr[ae]y|black|golden|amber) eyes','smirked','smirks','bit (?:her|his|my) lip'];
 const AIP=['something shifted','something (?:in|inside) (?:her|him|me) (?:shifted|cracked|broke|loosened|settled)','the weight of','a testament to','testament to','tapestry','delve[ds]?','palpable','unspoken','the air between them','in that moment','for a long moment','a beat','beat passed','(?:jaw|jaws) (?:tightened|clenched|ticked)','searched (?:her|his|my|their) face','voice (?:was )?barely above a whisper','barely above a whisper','eyes darkened','despite (?:herself|himself|myself)','(?:let out|released) a breath (?:she|he|I|they) didn.t know','holding (?:her|his|my) breath','breath (?:she|he|I) didn.t know','almost imperceptibl[ey]','the ghost of','ghost of a smile','anchor(?:ed|ing)?','grounding','grounded (?:her|him|me)','warmth (?:bloomed|spread|pooled|flooded)','the world (?:narrowed|tilted|fell away)','heart (?:hammered|thundered|stuttered)','every inch','something like','something (?:dangerous|primal|unreadable)','unreadable','a mix of','a mixture of','electric','electricity','hum(?:med|ming)? with','thrum(?:med|ming)?','lingered','a quiet (?:strength|kind|sort)','quiet (?:intensity|certainty|devotion)','steady presence','soft but firm','with a softness','a small smile','the corner of (?:her|his|my) mouth','did(?:n.t| not) (?:quite )?reach (?:her|his|my) eyes','it was (?:almost )?as if','as though the (?:world|universe)','and somehow','somehow','the faintest','sharp intake of breath','exhaled slowly','a sense of','in a way that','not unkindly','echoed'];
-const BRIT=[['colour','color'],['colours','colors'],['coloured','colored'],['favourite','favorite'],['favour','favor'],['honour','honor'],['neighbour','neighbor'],['neighbours','neighbors'],['behaviour','behavior'],['humour','humor'],['harbour','harbor'],['armour','armor'],['rumour','rumor'],['parlour','parlor'],['grey','gray'],['centre','center'],['theatre','theater'],['metre','meter'],['mum','mom'],['mummy','mommy'],['whilst','while'],['amongst','among'],['learnt','learned'],['spelt','spelled'],['dreamt','dreamed'],['burnt','burned'],['travelled','traveled'],['travelling','traveling'],['cancelled','canceled'],['jewellery','jewelry'],['pyjamas','pajamas'],['cheque','check'],['tyre','tire'],['kerb','curb'],['aluminium','aluminum'],['arse','ass'],['bloody','damn'],['fortnight','two weeks'],['queue','line'],['queued','lined up'],['lorry','truck'],['petrol','gas'],['trousers','pants'],['jumper','sweater'],['car park','parking lot'],['towards','toward'],['afterwards','afterward'],['backwards','backward'],['at the weekend','on the weekend'],['in hospital','in the hospital'],['rubbish','trash'],['flat','apartment'],['mobile','cell phone'],['loo','bathroom'],['torch','flashlight'],['pavement','sidewalk'],['garden','yard'],['autumn','fall'],['cheers','thanks'],['sat there','sitting there'],['stood there waiting','standing there waiting']];
+const BRIT=[['colour','color'],['colours','colors'],['coloured','colored'],['favourite','favorite'],['favour','favor'],['honour','honor'],['neighbour','neighbor'],['neighbours','neighbors'],['behaviour','behavior'],['humour','humor'],['harbour','harbor'],['armour','armor'],['rumour','rumor'],['parlour','parlor'],['grey','gray'],['centre','center'],['theatre','theater'],['metre','meter'],['mum','mom'],['mummy','mommy'],['whilst','while'],['amongst','among'],['learnt','learned'],['spelt','spelled'],['dreamt','dreamed'],['burnt','burned'],['travelled','traveled'],['travelling','traveling'],['cancelled','canceled'],['jewellery','jewelry'],['pyjamas','pajamas'],['cheque','check'],['tyre','tire'],['kerb','curb'],['aluminium','aluminum'],['arse','ass'],['fortnight','two weeks'],['queue','line'],['queued','lined up'],['lorry','truck'],['petrol','gas'],['trousers','pants'],['jumper','sweater'],['car park','parking lot'],['at the weekend','on the weekend'],['in hospital','in the hospital'],['rubbish','trash'],['loo','bathroom'],['pavement','sidewalk'],['was sat','was sitting'],['were sat','were sitting'],['was stood','was standing'],['were stood','were standing']];
 const WARD=['raspberry velour','cream cable.?knit','camel coat','turquoise and silver'];
 const TAGV='said|asked|replied|whispered|answered|shouted|yelled|called|muttered|murmured|told';
 const BOOK=['exclaimed','retorted','hissed','growled','snapped','barked','chortled','interjected','opined','queried','quipped','snarled','spat','bellowed','declared','stated','uttered','intoned','chirped','purred','breathed','admonished','ventured'];
@@ -223,6 +243,16 @@ const W=[];each(/[A-Za-z][A-Za-z’']*/g,m=>W.push({raw:m[0],w:m[0].toLowerCase(
 // spelling
 W.forEach(x=>{const n=norm(x.raw);if(n&&bad.has(n)&&!allowed(n)){const off=x.raw.indexOf(n[0]);add('spelling',x.s+Math.max(0,off),x.s+Math.max(0,off)+n.length,'Not in the dictionary.')}});
 S.forEach(x=>{const n=words(x.t).length;if(n>30)add('long',x.s,x.e,`${n} words. Try splitting it.`)});
+// clunk spotter
+S.forEach(x=>{const q=/["“”]/.test(x.t);const lw=x.t.toLowerCase();
+const of=(lw.match(/\bof\b/g)||[]).length,and=(lw.match(/\band\b/g)||[]).length,ing=(lw.match(/\b[a-z]{3,}ing\b/g)||[]).length,pro=(lw.match(/\b(?:she|her|he|him|his|they|them)\b/g)||[]).length;
+if(of>=4)add('clunk',x.s,x.e,`${of} “of” phrases stacked in one sentence. Try cutting some.`);
+if(and>=4&&!q)add('clunk',x.s,x.e,`${and} “and”s chained together. Break it up or vary the joins.`);
+if(ing>=4)add('clunk',x.s,x.e,`${ing} -ing words in one sentence. It can read sing-song.`);
+if(pro>=6&&!q)add('clunk',x.s,x.e,'Lots of he, she, her and him. Is it clear who is who?');
+const m=x.t.match(/^([A-Z][a-z]{2,}ing)\b[^,.!?]{0,60},/);if(m&&!/^(?:Nothing|Something|Anything|Everything|Morning|Evening|During|Thing|King|Spring|Darling)/.test(m[1]))add('clunk',x.s,x.s+m[1].length,'Opens with an -ing phrase. Check the two actions can really happen at the same time.');
+const t2=x.t.match(/^(There|It)\s+(?:was|were|is|are|had\s+been)\b/);if(t2)add('clunk',x.s,x.s+t2[0].length,'Slow opener. Can the real subject lead the sentence?')});
+each(/\b(?:ma(?:de|ke|kes|king)\s+(?:a|the|her|his)\s+(?:decision|choice|attempt|effort|promise)|g(?:ave|ives?|iving)\s+(?:(?:him|her|them|me|us)\s+)?(?:a|an|her|his)\s+(?:small\s+|little\s+|quick\s+|slight\s+|brief\s+)?(?:nod|shrug|smile|look|glance|sigh|laugh|hug|kiss|wink|grin)|came\s+to\s+the\s+(?:realization|conclusion)|let\s+out\s+an?\s+(?:sigh|laugh|groan|chuckle|gasp|scream|whimper)|the\s+fact\s+that|in\s+an\s+attempt\s+to|proceeded\s+to|managed\s+to)\b/gi,m=>add('clunk',m.index,m.index+m[0].length,'Roundabout phrasing. Use the verb itself: nodded, decided, sighed.'));
 each(PASSIVE,m=>add('passive',m.index,m.index+m[0].length,'Possible passive voice. Who did it?'));
 each(/\b[A-Za-z]+ly\b/g,m=>{if(!NOTLY.has(m[0].toLowerCase()))add('adverbs',m.index,m.index+m[0].length,'Adverb. Is there a stronger verb?')});
 each(rx(WEAK),m=>add('weak',m.index,m.index+m[0].length,/sudden/i.test(m[0])?'“Suddenly” rarely makes a moment feel sudden.':'Filler. Try cutting it.'));
@@ -238,7 +268,7 @@ let run=[];const flushRun=()=>{if(run.length>=3)run.forEach(x=>add('ai',x.s,x.e,
 S.forEach(x=>{if(words(x.t).length<=3&&!/["“”]/.test(x.t))run.push(x);else flushRun()});flushRun();
 // British
 const bmap=new Map(BRIT.map(([b,a])=>[b,a]));
-each(rx(BRIT.map(b=>b[0].replace(/ /g,'\\s+'))),m=>{const k=m[0].toLowerCase().replace(/\s+/g,' ');const a=bmap.get(k)||'';let fx=a;if(/^[A-Z]/.test(m[0]))fx=a.charAt(0).toUpperCase()+a.slice(1);add('british',m.index,m.index+m[0].length,`British. American usage: “${a}”.`,['flat','garden','mobile','cheers','torch','autumn','bloody'].includes(k)?undefined:fx)});
+each(rx(BRIT.map(b=>b[0].replace(/ /g,'\\s+'))),m=>{const k=m[0].toLowerCase().replace(/\s+/g,' ');const a=bmap.get(k)||'';let fx=a;if(/^[A-Z]/.test(m[0]))fx=a.charAt(0).toUpperCase()+a.slice(1);add('british',m.index,m.index+m[0].length,`British. American usage: “${a}”.`,fx)});
 each(/\b(?:real|recogn|apolog|organ|critic|emphas|sympath|memor|special|util|categor|minim|maxim|summar|personal|tantal|harmon|agon|mesmer|scrutin|paralys|analys)is(e|ed|es|ing|ation)\b/gi,m=>add('british',m.index,m.index+m[0].length,'British -ise spelling. American uses -ize (or -yze).',m[0].replace(/lys/i,'lyz').replace(/is(e|ed|es|ing|ation)$/i,'iz$1')));
 // story checks (Unbound)
 each(/\b(?:Pa|Ma)\s+Able\b|(?<=[a-z,;:]\s)Able\b(?!\s+to)/g,m=>add('story',m.index,m.index+m[0].length,'Spelled Abel, never “Able”.',m[0].replace('Able','Abel')));
@@ -294,6 +324,28 @@ if(tab==='review'){R=analyze(text);chips();panel()}
 
 // Claude
 let sample=null;
+const DEFVOICES=`Jasper: Southern Texan gentleman who slides further south all book; plain Texan with Peter and Charlotte, Black Southern Texan kitchen-table voice with his siblings, never formal with them; after Ch29 only formal in military command or with Edward; curses when it fits (damn, hell, goddammit); ma'am, sir, fixin' to, I expect, a sight better, right kind of you, awful quiet, y'all; endearments darlin', sweetheart, honey, hon, Miss Swan when teasing; reckon and mighty sparingly; never rather, considerably, exceedingly, most agreeable; benchmark: "Eighteen's an age, Edward. It ain't proof she left her good sense at home."
+Bella: Phoenix, avid reader, big bookish vocabulary (precisely, nevertheless, thoroughly, delightful); modern, sardonic, self-deprecating, curious, asks the questions herself; says phone and math; never automobile, telephoned, icebox, parlor, goodness, examination; no Southern words unless teasing or slowly absorbing them; calls Jasper honey, sweetheart, Sweets, handsome, Whitlock, Mr. Whitlock when teasing, never Jazz yet
+Peter: white Texan; short plain sentences, quick humor, easy cussing; figure, 'preciate it, a whole lot, by a mile; reckon sparingly; sugar, beautiful and Lamplight for Charlotte, little sister for Bella; no church cadence; never approximately, aware, rather
+Charlotte: warm, practical maker; honey for everyone, sweetheart, sugar, darlin' now and then, never darling; mercy, a smidge, I tell you what, ain't no harm, "Well, shit" when surprised; never remarkably, exceedingly, peculiar
+Samuel: eldest Whitlock brother; Black Southern Texan; steady, few weighed words, dry humor, Scripture without preaching; "Well, now," "Well, amen!"; measured like Jasper, both took after Pa Abel
+Benjamin: Jasper's same-age brother, not his twin; Black Southern Texan; fast, teasing, never lets it go, his roasts are love; calls him Jazz; "Boy's been showin' out since he could walk"; no formal phrasing, no reckon
+Ruth: elder Irish twin; Black Southern Texan; warm and bossy, mothers everyone; baby and honey; "I ain't studyin' you, Benjamin," "Now you cookin'," "Proud of you, baby girl"
+Esther: younger Irish twin, Black Southern Texan; the family's seamstress and bookshop keeper; quiet, observant, practical, exact about small things ("I had to take four inches off the bottom of every single one"); fusses in deeds, not speeches ("They're a little long. I'll take 'em up an inch. There. That'll do. Turn around."); dry and blunt when pushed ("Lord. Fine. Tell her yes... Now get out."); baby and honey; gentle with children, who call her Auntie Esther
+Naomi: youngest Whitlock; quick, organized, sharp, refuses to be left out; the most modern slang; "Girl, sit down," "You a mess," "I'ma need another copy"
+Ma Hannah: 1800s speech; sharp tongue, warm hands, quick verdicts; baby for her children, boy for Jasper in trouble
+Pa Abel: 1800s speech; steady, few words, humor and sayings, a preacher's rise when moved; the family call "To whom be the glory?"
+Mama Maebeth: 1800s orphan, little schooling; plain, soft and firm
+Daddy Beau: raised wealthy, the most educated diction in the family; heard only in memory
+Charlie: laconic, short sentences, sports; deflects with a joke, then says the true thing in five words; Bells, kiddo, kid for Jasper; never reckon, particularly, remarkable, rather, considerably
+Carlisle: British, old-world, gentle and formal; quite, rather, certainly; examination is his word only; calls Jasper son-in-law; Pop to Jasper from Ch35
+Esme: warm, gentle and honest about feelings ("I'm sad, sweetheart"); sweetheart, may say darling; older wording (quite, rather, certainly); a homemaker's eye and a quiet joke ("The mouse has been relocated."); Ma Esme to Jasper from Ch35
+Rosalie: cool, exact and sharp, older wording (perhaps, simply, ought to, quite); short clipped verdicts on taste ("It needs a belt," "Not the cognac. They're lovely, but they're the wrong conversation."); counts and times things ("I counted," "I've timed it four times"); fiercely protective of Bella ("Nobody walks you anywhere again. Not into any woods. Not out of any room. Nobody. Me included."); cuts Edward down without raising her voice; may say darling
+Alice: older wording (quite, rather, certainly); rarely on the page in Book Two
+Emmett: big, loud, playful, all enthusiasm ("WAIT. WAIT. JASPER HAS A TOWN?"); sports, bets and trash talk ("Tell him to bring his A-game," "Define behave," "Strong opening"); calls Charlie Chief and Bella his little sister; goofy ("Sleep tight! Don't let the bedbugs bite!"); casual modern talk, curses like the rest
+Dr. Elle: professional warmth over East Tennessee mountain speech, more lilt, answers with a story; hon, sugar, plumb wore out, right pretty, young'un, might could, Law me; never precisely, certainly, rather`;
+let voices=DEFVOICES;const VKEY='freeChecker.voices3';
+try{const v=localStorage.getItem(VKEY);if(v!==null)voices=v}catch(e){}
 const VOICE=`This is a chapter of "Unbound by the Southern Sun", a long Twilight fan fiction centered on Jasper Whitlock, with Southern Texan characters (Houston, Galveston). House rules: American English, never British spelling or phrasing. Keep Southern idiom, dialect spellings (y'all, fixin', ain't), humor, and each character's individual voice; never flatten them into neutral or formal wording, and never cut jokes. Bella is well read with a big vocabulary but is a modern American, not British or old-world. Family names: Ma Maebeth, Pa Beau, Ma Hannah, Pa Abel (spelled Abel, never Able). No werewolves exist in this story. Edward could never hear Bella's thoughts.`;
 const toJSON=v=>{if(typeof v==='string'){const m=v.match(/\{[\s\S]*\}/);return m?JSON.parse(m[0]):null}return v};
 const errText=e=>e&&e.code==='rate_limited'?'Claude is busy right now. Wait a minute and try again.':e&&e.code==='not_granted'?'Claude features were not allowed. You can allow them next time you tap.':'Claude could not answer. Try again in a moment.';
@@ -354,18 +406,28 @@ deep=null;R=analyze(text);chips();panel();
 
 // rewrite dialog
 let rwTarget=null,rwCtl=null,lastFocus=null;
-function openRewrite(s,e){
+let rwMode='rewrite',rwWho='';
+const charNames=()=>voices.split('\n').map(l=>l.split(':')[0].trim()).filter(Boolean);
+function openRewrite(s,e,mode){
 if(!sample)return;
 const passage=text.slice(s,e);if(!passage.trim()){$('status').textContent='Select some text first.';return}
-rwTarget={s,e,orig:passage};lastFocus=document.activeElement;$('dlg').hidden=false;$('dlgT').focus();fetchRewrites();
+rwTarget={s,e,orig:passage};rwMode=mode||'rewrite';lastFocus=document.activeElement;$('dlg').hidden=false;$('dlgT').textContent=rwMode==='voice'?'Character voice':'Rewrites';$('dlgT').focus();
+if(rwMode==='voice')pickVoice();else fetchRewrites();
+}
+function pickVoice(){
+$('dlgBody').innerHTML=`<p class="msg">Your text</p><div class="orig"></div><p>Whose voice should Claude try?</p><div style="display:grid;gap:10px" id="vwho"></div>`;
+$('dlgBody').querySelector('.orig').textContent=rwTarget.orig;
+const box=$('vwho');['Whoever is speaking here',...charNames()].forEach(n=>{const b=document.createElement('button');b.textContent=n;b.style.justifyContent='flex-start';b.onclick=()=>{rwWho=n;fetchRewrites()};box.append(b)});
 }
 async function fetchRewrites(){
 const {s,e,orig}=rwTarget;
-const before=text.slice(Math.max(0,s-500),s),after=text.slice(e,e+300);
+if(rwMode==='voice'&&!rwWho){pickVoice();return}
+const before=text.slice(Math.max(0,s-(rwMode==='voice'?1500:500)),s),after=text.slice(e,e+300);
 $('dlgBody').innerHTML=`<p class="msg">Your text</p><div class="orig"></div><p id="rwMsg" aria-live="polite">Asking Claude…</p>`;
 $('dlgBody').querySelector('.orig').textContent=orig;
 rwCtl?.abort();rwCtl=new AbortController();
-const prompt=`${VOICE}\n\nRewrite the passage three different ways. Keep its meaning, point of view, tense, dialect, Southern idiom and any jokes. Make it read like a skilled human novelist wrote it: concrete and specific, varied sentence rhythm, no stock phrases, no "not X but Y" constructions, few or no em dashes, American spelling. Keep roughly the same length unless the passage is padded.\n\nText just before (context only, do not rewrite): """${before}"""\nText just after (context only): """${after}"""\n\nPASSAGE TO REWRITE:\n"""${orig}"""\n\nReturn JSON only, no other text: {"options":["first rewrite","second rewrite","third rewrite"]}`;
+const vnote=rwMode==='voice'?(()=>{const w=rwWho.startsWith('Whoever')?'':rwWho;const line=voices.split('\n').find(l=>w&&l.split(':')[0].trim()===w)||'';return `\n\nCharacter voice notes from the author:\n${voices}\n\nTASK: ${w?`Rewrite the passage so it sounds unmistakably like ${w}${line.includes(':')&&line.split(':').slice(1).join(':').trim()?' ('+line.split(':').slice(1).join(':').trim()+')':''}. If it is dialogue, make it their spoken voice; if it is narration from their point of view, make it their inner voice.`:'Work out who is speaking or whose point of view this is from the context, then rewrite the passage so it sounds unmistakably like that character.'} Give three takes that differ in attitude or rhythm, not just word swaps. Keep the meaning and anything the scene depends on.`})():'';
+const prompt=rwMode==='voice'?`${VOICE}${vnote}\n\nText just before (context only, do not rewrite): """${before}"""\nText just after (context only): """${after}"""\n\nPASSAGE TO REWRITE:\n"""${orig}"""\n\nReturn JSON only, no other text: {"options":["first take","second take","third take"]}`:`${VOICE}\n\nRewrite the passage three different ways. Keep its meaning, point of view, tense, dialect, Southern idiom and any jokes. Make it read like a skilled human novelist wrote it: concrete and specific, varied sentence rhythm, no stock phrases, no "not X but Y" constructions, few or no em dashes, American spelling. Keep roughly the same length unless the passage is padded.\n\nText just before (context only, do not rewrite): """${before}"""\nText just after (context only): """${after}"""\n\nPASSAGE TO REWRITE:\n"""${orig}"""\n\nReturn JSON only, no other text: {"options":["first rewrite","second rewrite","third rewrite"]}`;
 try{
 const v=toJSON(await sample.json(prompt,{signal:rwCtl.signal,modelTier:'default'}));
 const opts=(v&&Array.isArray(v.options)?v.options:[]).filter(o=>typeof o==='string'&&o.trim());
@@ -373,7 +435,7 @@ $('rwMsg').textContent=opts.length?'Pick one, or close to keep yours.':'No rewri
 opts.forEach((o,i)=>{const d=document.createElement('div');d.className='opt';const p=document.createElement('p');p.textContent=o;const b=document.createElement('button');b.className='pri';b.textContent=`Use option ${i+1}`;b.onclick=()=>{applyFix(rwTarget.s,rwTarget.e,rwTarget.orig,o);closeDlg()};d.append(p,b);$('dlgBody').append(d)});
 }catch(err){if(!rwCtl.signal.aborted)$('rwMsg').textContent=errText(err)}
 }
-function closeDlg(){rwCtl?.abort();$('dlg').hidden=true;lastFocus?.focus?.()}
+function closeDlg(){rwCtl?.abort();rwWho='';$('dlg').hidden=true;lastFocus?.focus?.()}
 $('dlgClose').onclick=closeDlg;$('dlgMore').onclick=fetchRewrites;
 $('dlg').addEventListener('keydown',e=>{if(e.key==='Escape')closeDlg()});
 
@@ -394,9 +456,61 @@ function scopeBar(){
 $('scopeBar').hidden=chapters.length<2;if(chapters.length<2){scope=-1;return}
 $('scope').innerHTML=`<option value="-1">Whole manuscript (${chapters.length} chapters)</option>`+chapters.map((c,i)=>`<option value="${i}">${esc(c.name.length>60?c.name.slice(0,60)+'…':c.name)}</option>`).join('');
 $('scope').value=String(scope)}
-const inList=c=>R.F[c].filter(inScope);
+let ignored=new Set(),view='cards',idx=0;const IKEY='freeChecker.kept';
+const ikey=(c,f)=>c+'|'+text.slice(f.s,f.e)+'|'+f.msg;
+function saveIgn(){try{localStorage.setItem(IKEY,JSON.stringify([...ignored]))}catch(e){}}
+try{const g=JSON.parse(localStorage.getItem(IKEY)||'[]');if(Array.isArray(g))ignored=new Set(g)}catch(e){}
+const inList=c=>c==='all'?[]:R.F[c].filter(f=>inScope(f)&&!ignored.has(ikey(c,f)));
 const n4=c=>c==='overused'?R.top.length:inList(c).length;
-function chips(){$('chips').innerHTML=CATS.map(([c,n])=>`<button role="tab" data-c="${c}" aria-selected="${c===cat}">${esc(n)}${c==='summary'?'':` <b>${n4(c)}</b>`}</button>`).join('')}
+function chips(){const opt=(c,n,k)=>`<option value="${c}"${c===cat?' selected':''}>${esc(n)}${k===undefined?'':' ('+k.toLocaleString()+')'}</option>`;
+$('chips').innerHTML=`<label for="rep">Report</label><select id="rep">${opt('summary','Summary')}${opt('all','Everything, in story order',cardItems('all').length)}${CATS.slice(1).map(([c,n])=>opt(c,n,n4(c))).join('')}</select>`}
+function cardItems(c){
+const cs=c==='all'?CATS.slice(1).map(x=>x[0]).filter(x=>x!=='overused'&&x!=='echo'):[c];
+const m=new Map();
+for(const k of cs){if(k==='overused')continue;for(const f of inList(k)){const key=f.s+':'+f.e;let it=m.get(key);if(!it){it={s:f.s,e:f.e,msgs:[],fix:undefined};m.set(key,it)}it.msgs.push({cat:k,f});if(it.fix===undefined&&f.fix!==undefined&&f.fix!==text.slice(f.s,f.e))it.fix=f.fix}}
+return [...m.values()].sort((x,y)=>x.s-y.s)}
+function card(){
+const items=cardItems(cat);
+if(idx>=items.length)idx=Math.max(0,items.length);
+const name=cat==='all'?'Everything':NAME[cat];
+if(!items.length||idx>=items.length){
+return `<div class="card"><h2 tabindex="-1" id="cardH">${items.length?'All done':'Nothing to check'}: ${esc(name)}</h2><p>${items.length?'You went through every item in this report.':'Nothing flagged here. Nice work.'}</p></div><div class="choices"><button class="pri" data-nextrep="1">Go to the next report</button><button data-go="summary">Back to the summary</button>${items.length?'<button data-restart="1">Start this report over</button>':''}</div>`}
+const it=items[idx];const st=sentenceAt(it.s);const a=st&&st.e-st.s<500?st.s:Math.max(0,it.s-120),b=st&&st.e-st.s<500?st.e:Math.min(text.length,it.e+120);
+const sent=esc(text.slice(a,it.s))+'<b>'+esc(text.slice(it.s,it.e))+'</b>'+esc(text.slice(it.e,Math.max(it.e,b)));
+const ci=chapterOf(it.s);const spell=it.msgs.some(x=>x.cat==='spelling');
+return `<div class="card"><div class="prog" aria-hidden="true"><i style="width:${idx/items.length*100}%"></i></div>
+<p class="where" id="cardH" tabindex="-1">${idx+1} of ${items.length}, ${esc(name)}${ci>=0&&chapters.length>1?', '+esc(chapters[ci].name):''}</p>
+<p class="sent">${sent}</p>
+<ul>${it.msgs.map(x=>`<li>${esc((cat==='all'?NAME[x.cat]+': ':'')+x.f.msg)}</li>`).join('')}</ul>
+${claudeExtra()}</div>
+<div class="choices">
+${it.fix!==undefined?`<button class="pri" data-cfix="1">${it.fix?'Change to “'+esc(it.fix.length>50?it.fix.slice(0,50)+'…':it.fix)+'”':'Delete it'}</button>`:''}
+${spell?'<div id="sugs" style="display:grid;gap:10px"><p class="msg">Looking for suggestions…</p></div>':''}
+${sample?'<button data-crw="1">Rewrite this sentence with Claude</button><button data-cvoice="1">Try it in a character’s voice</button>':''}
+${spell?'<button data-ckeepword="1">It’s spelled right, add to My words</button>':''}
+<button data-keep="1">Keep it as is</button>
+<div class="row2"><button data-back="1"${idx?'':' disabled'}>Back</button><button data-skip="1">Skip for now</button></div>
+<div class="row2"><button id="speak">Read card aloud</button><button data-view="list">Show all as a list</button></div>
+<button data-copy="1">Copy the next 30 for Claude</button>
+</div>`}
+function focusCard(){requestAnimationFrame(()=>{const h=$('cardH');if(h){h.focus({preventScroll:true});$('chips').scrollIntoView({block:'start'})}})}
+async function loadSugs(){const box=$('sugs');if(!box)return;const it=cardItems(cat)[idx];if(!it)return;const w=text.slice(it.s,it.e);const r=await ask({op:'suggest',word:w});
+if(!box.isConnected)return;box.innerHTML='';if(!r.sug||!r.sug.length){box.innerHTML='<p class="msg">No spelling suggestions.</p>';return}
+r.sug.slice(0,4).forEach(sg=>{const b=document.createElement('button');b.dataset.csug='1';b.textContent='Change to “'+sg+'”';b.onclick=null;b.addEventListener('click',ev=>{ev.stopPropagation();applyFix(it.s,it.e,w,sg);focusCard()});box.append(b)})}
+function claudeReport(){
+const r=range(),where=scope<0?(chapters.length>1?'whole manuscript':'my text'):chapters[scope].name;
+const st=curStats();let out=`Manuscript checker report, ${where}: ${st.words.toLocaleString()} words.\n`;
+if(cat==='summary'){
+out+='Flags by report: '+CATS.slice(1).map(([c,n])=>`${n} ${n4(c)}`).join('; ')+'.\n';
+if(scope<0&&chapters.length>1){const tot=chapters.map(()=>0);for(const c in R.F){if(c==='overused'||c==='echo')continue;for(const f of R.F[c]){if(ignored.has(ikey(c,f)))continue;const i=chapterOf(f.s);if(i>=0)tot[i]++}}
+out+='Most flagged chapters: '+chapters.map((c,i)=>[c.name,tot[i]]).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([n,k])=>`${n} (${k})`).join(', ')+'.\n'}
+out+='Which should I work on first?';return out}
+const items=cardItems(cat==='overused'?'all':cat).slice(cat==='all'?idx:0,(cat==='all'?idx:0)+30);
+out+=`Report: ${cat==='all'?'Everything':NAME[cat]}. Here are ${items.length} flagged spots:\n`;
+items.forEach(it=>{const sn=sentenceAt(it.s);let line=sn?text.slice(sn.s,sn.e):text.slice(it.s,it.e);line=line.replace(/\s+/g,' ');if(line.length>220)line=line.slice(0,220)+'…';const hit=text.slice(it.s,it.e);out+=`- "${line}"${hit.length<60&&hit!==line?` [${hit}]`:''}: ${it.msgs.map(x=>x.f.msg).join(' ')}\n`});
+return out+'Please suggest fixes that keep the Southern voice and the humor.'}
+function copyReport(btn){const t=claudeReport();const done=ok=>{btn.textContent=ok?'Copied. Paste it into your chat with Claude':'Could not copy. Try again'};try{navigator.clipboard.writeText(t).then(()=>done(true),()=>done(false))}catch(e){done(false)}}
+function claudeExtra(){if(cat==='claude')return claudeTop();if(cat==='lt')return ltTop();return ''}
 function ease(e){return e>=80?'very easy':e>=70?'easy':e>=60?'plain English':e>=50?'fairly hard':e>=30?'hard':'very hard'}
 let stCache={k:'',v:null};
 function curStats(){const r=range(),k=r.s+':'+r.e+':'+text.length;if(stCache.k!==k)stCache={k,v:stats(text.slice(r.s,r.e))};return stCache.v}
@@ -419,7 +533,7 @@ return `<h2>${s.words.toLocaleString()} words, readability ${ease(s.ease)}</h2>
 </div>
 <p style="margin:0">Reading ease ${s.ease} out of 100</p><div class="meter" aria-hidden="true"><i style="width:${s.ease}%"></i></div>
 <p class="msg" style="margin-bottom:18px">Most novels land between 70 and 85.</p>
-<div class="tools"><button id="speak">Read summary aloud</button>${!lt.length?'<button data-go="lt">Run free grammar check</button>':''}${sample&&!n4('claude')?'<button data-go="claude">Get Claude’s notes</button>':''}</div>
+<div class="tools"><button class="pri" data-go="all">Go through it one at a time</button><button data-copy="1">Copy for Claude</button><button id="speak">Read summary aloud</button>${!lt.length?'<button data-go="lt">Run free grammar check</button>':''}${sample&&!n4('claude')?'<button data-go="claude">Get Claude’s notes</button>':''}</div>
 <h2>What to look at</h2>
 <ul class="rows">${rows.map(([c,n,k])=>`<li><button class="go" data-go="${c}"><span class="name">${esc(n)}: ${k.toLocaleString()}</span><span class="bar" aria-hidden="true"><i style="width:${k/mx*100}%"></i></span></button></li>`).join('')}</ul>${byCh}`}
 function ctx(f){const a=Math.max(0,f.s-40),b=Math.min(text.length,f.e+40);return (a>0?'…':'')+esc(text.slice(a,f.s).replace(/\s+/g,' '))+'<b>'+esc(text.slice(f.s,f.e))+'</b>'+esc(text.slice(f.e,b).replace(/\s+/g,' '))+(b<text.length?'…':'')}
@@ -432,6 +546,9 @@ return `<div class="tools"><button class="pri" id="deepGo">${n4('claude')?'Check
 function panel(){
 const P=$('panel');if(!R)return;
 if(cat==='summary'){P.innerHTML=summary();return}
+if(view==='cards'&&cat!=='overused'){if(cat==='claude'&&!cardItems('claude').length||cat==='lt'&&!cardItems('lt').length){P.innerHTML=`<h2>${esc(NAME[cat])}</h2><p class="why">${esc(WHY[cat])}</p>${claudeExtra()}`;return}
+P.innerHTML=card();loadSugs();return}
+if(cat==='all'){view='cards';P.innerHTML=card();loadSugs();return}
 const list=inList(cat);let items;
 const rwOk=sample&&!['overused','spelling'].includes(cat);
 const chName=f=>scope<0&&chapters.length>1?(chapters[chapterOf(f.s)]?.name||'')+'. ':'';
@@ -447,10 +564,11 @@ let note='';
 if(cat==='spelling'&&spellState==='loading')note='<p aria-live="polite">Loading the dictionary…</p>';
 if(cat==='spelling'&&spellState==='off')note='<p>Spellcheck could not load here. Your phone’s spellcheck still works in the Write tab.</p>';
 const big=BIG();
-P.innerHTML=`<h2>${esc(NAME[cat])}: ${n.toLocaleString()} found</h2><p class="why">${esc(WHY[cat])}</p>${cat==='claude'?claudeTop():''}${cat==='lt'?ltTop():''}${note}
+P.innerHTML=`<h2>${esc(NAME[cat])}: ${n.toLocaleString()} found</h2><p class="why">${esc(WHY[cat])}</p>${cat!=='overused'&&n?'<div class="tools"><button class="pri" data-view="cards">Go through one at a time</button><button data-copy="1">Copy for Claude</button></div>':''}${cat==='claude'?claudeTop():''}${cat==='lt'?ltTop():''}${note}
 ${n?`<div class="tools"><button id="speak">Read these aloud</button></div><ul class="rows">${items}</ul>${list.length>200&&cat!=='overused'?`<p class="msg">Showing the first 200 of ${list.length.toLocaleString()}. Pick one chapter above to see the rest.</p>`:''}`:(cat==='claude'||cat==='lt'||note)?'':'<p>Nothing flagged here. Nice work.</p>'}
 ${big?'<p class="msg">The manuscript is too long to show highlighted all at once. Tap any item to open its chapter with highlights.</p>':`<h2>In your text</h2><p class="msg">Highlights show every hit. You can also edit in the Write tab, then check again.</p><div class="marked">${marked(list)}</div>`}`}
 function speakText(){
+if(view==='cards'&&cat!=='summary'&&cat!=='overused'){const items=cardItems(cat),it=items[idx];if(!it)return 'All done with this report.';const st=sentenceAt(it.s);return `Item ${idx+1} of ${items.length}. ${st?text.slice(st.s,st.e):text.slice(it.s,it.e)}. Flagged: ${text.slice(it.s,it.e)}. ${it.msgs.map(x=>x.f.msg).join(' ')}${it.fix?' Suggested change: '+it.fix+'.':''}`}
 if(cat==='summary'){const s=curStats();return `${s.words} words, ${s.sents} sentences. Reading ease ${s.ease}, ${ease(s.ease)}. Sentences average ${s.avg} words. `+CATS.slice(1).map(([c,n])=>`${n}: ${n4(c)}.`).join(' ')}
 if(cat==='overused')return R.top.map(([w,n])=>`${w}, ${n} times.`).join(' ');
 return inList(cat).slice(0,60).map(f=>`${text.slice(f.s,f.e)}. ${f.msg}`).join(' ')}
@@ -463,8 +581,10 @@ $('tWrite').onclick=()=>setTab('write');
 $('tReview').onclick=()=>setTab('review');
 $('go').onclick=()=>{cat='summary';setTab('review');scrollTo(0,0)};
 $('scope').onchange=e=>{scope=+e.target.value;chips();panel()};
+$('vSel').onclick=()=>{const s=draft.selectionStart,e=draft.selectionEnd;if(e>s)openRewrite(s,e,'voice');else $('status').textContent='Select some text in your manuscript first, then tap Character voice.'};
 $('rwSel').onclick=()=>{const s=draft.selectionStart,e=draft.selectionEnd;if(e>s)openRewrite(s,e);else $('status').textContent='Select some text in your manuscript first, then tap Rewrite selected text.'};
 let tm;draft.addEventListener('input',()=>{text=draft.value;$('sampleNote').hidden=true;clearTimeout(tm);tm=setTimeout(()=>{save();count()},600)});
+$('voices').addEventListener('input',e=>{voices=e.target.value;try{localStorage.setItem(VKEY,voices)}catch(_){}});
 $('myWords').addEventListener('input',e=>{my=new Set(e.target.value.split(/\n/).map(w=>norm(w.trim()).toLowerCase()).filter(Boolean));saveWords()});
 function loadScript(src){return new Promise((ok,no)=>{if(window.mammoth)return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.append(s)})}
 $('file').onchange=async e=>{
@@ -485,13 +605,26 @@ $('status').textContent=`Opened ${files.length} file${files.length>1?'s':''}: ${
 }catch(err){$('status').textContent='That file could not be opened. Try saving it as .docx or .txt.'}};
 $('copy').onclick=()=>{navigator.clipboard.writeText(text).then(()=>$('status').textContent='Copied.',()=>{draft.select();$('status').textContent='Text selected. Use your phone’s copy.'})};
 let armed=0;$('clear').onclick=e=>{const b=e.currentTarget;if(!armed){armed=1;b.textContent='Tap again to clear';setTimeout(()=>{armed=0;b.textContent='Clear'},4000);return}armed=0;b.textContent='Clear';draft.value=text='';notes=[];lt=[];saveLT();scope=-1;count();save();$('status').textContent='Cleared.'};
-$('chips').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;cat=b.dataset.c;chips();panel()};
+$('chips').onchange=e=>{if(e.target.id!=='rep')return;cat=e.target.value;idx=0;view='cards';panel()};
 $('panel').onclick=async e=>{
 const t=e.target.closest('button');if(!t)return;
 const list=inList(cat),d=t.dataset;
 if(d.ch!==undefined){scope=+d.ch;$('scope').value=d.ch;chips();panel();$('scopeBar').scrollIntoView({block:'start'});return}
-if(d.go){cat=d.go;chips();panel();$('chips').scrollIntoView({block:'start'});return}
+if(d.view){view=d.view;panel();return}
+if(d.go){cat=d.go;idx=0;view='cards';chips();panel();$('chips').scrollIntoView({block:'start'});return}
 if(t.id==='speak'){speak(t);return}
+if(d.copy){copyReport(t);return}
+if(d.cfix||d.cvoice||d.csug||d.keep||d.ckeepword||d.skip||d.back||d.crw||d.nextrep||d.restart){
+const items=cardItems(cat),it=items[idx];
+if(d.restart){idx=0;panel();focusCard();return}
+if(d.nextrep){const order=['all',...CATS.slice(1).map(c=>c[0]).filter(c=>c!=='overused')];let i=order.indexOf(cat);do{i++}while(i<order.length&&!cardItems(order[i]).length);cat=i<order.length?order[i]:'summary';idx=0;chips();panel();focusCard();return}
+if(d.back){idx=Math.max(0,idx-1);panel();focusCard();return}
+if(d.skip){idx++;panel();focusCard();return}
+if(!it)return;
+if(d.crw||d.cvoice){const st=sentenceAt(it.s)||{s:it.s,e:it.e};openRewrite(st.s,st.e,d.cvoice?'voice':'rewrite');return}
+if(d.keep){it.msgs.forEach(x=>ignored.add(ikey(x.cat,x.f)));saveIgn();R=analyze(text);chips();panel();focusCard();return}
+if(d.ckeepword){my.add(text.slice(it.s,it.e).toLowerCase());$('myWords').value=[...my].join('\n');saveWords();R=analyze(text);chips();panel();focusCard();return}
+const rep2=d.cfix?it.fix:t.textContent;applyFix(it.s,it.e,text.slice(it.s,it.e),rep2);focusCard();return}
 if(t.id==='deepGo'){runDeep();return}
 if(t.id==='deepStop'){deep?.ctl.abort();return}
 if(t.id==='ltGo'){runLT();return}
@@ -509,6 +642,7 @@ function start(d){
 let stored=null,sw=null;try{stored=localStorage.getItem(KEY);sw=localStorage.getItem(WKEY)}catch(e){}
 text=d&&typeof d.text==='string'?d.text:(stored!==null?stored:SAMPLE);
 if(stored===null&&!(d&&d.text))$('sampleNote').hidden=false;
+$('voices').value=voices;
 const mw=d&&Array.isArray(d.my)?d.my:(sw?sw.split('\n'):[]);my=new Set(mw.map(w=>w.trim().toLowerCase()).filter(Boolean));$('myWords').value=[...my].join('\n');
 if(d&&Array.isArray(d.notes))notes=d.notes;
 try{const l=JSON.parse(localStorage.getItem(LKEY)||'[]');if(Array.isArray(l))lt=l}catch(e){}
