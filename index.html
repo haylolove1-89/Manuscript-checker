@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Free manuscript checker</title>
+<meta name="claude:search" content="A free manuscript checker for fiction that runs in the browser. Paste a chapter, then review reports for spelling, grammar, AI-sounding phrasing, British spellings, story continuity, long sentences, passive voice, adverbs, filler and filter words, repeats, clichés and dialogue tags, each highlighted in the text. Claude can run a deeper check and offer rewrites. Similar to ProWritingAid, Hemingway Editor or AutoCrit, with a deep green header.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1714);--ink:light-dark(#15201d,#e6eee8);--soft:light-dark(#55665f,#9fb1aa);--line:light-dark(#dfe6e3,#24352f);--band:#123c34;--lime:#e6f5c8;--acc:#ff6f59;--mk:light-dark(#ffd9cf,#5c2a20);--card:light-dark(#f4f7f5,#15211d);--barc:light-dark(#123c34,#e6f5c8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+button,.btn{font:600 16px Inter,sans-serif;min-height:48px;padding:10px 18px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+button:focus-visible,.btn:focus-within,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+.pri{background:var(--acc);border-color:var(--acc);color:#1a0b07}
+h2{font-size:26px;line-height:1.15;margin:20px 0 6px}
+.msg{display:block;font-size:14px;color:var(--soft);margin-top:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--band);color:#fff;padding:28px 0 22px}
+.top h1{font:700 clamp(32px,7vw,48px)/1.05 Inter,sans-serif;margin:0 0 10px;color:var(--lime)}
+.top p{margin:0;max-width:62ch;color:#d6e6df}
+.tabs{display:flex;gap:8px;padding-top:16px;padding-bottom:4px}
+.tabs button{flex:1;max-width:220px}
+.tabs button[aria-selected=true]{background:var(--band);color:#fff;border-color:var(--band)}
+</style>
+<header class="top"><div class="wrap">
+<h1>Free manuscript checker</h1>
+<p>Paste a chapter, then check spelling, grammar, AI-sounding phrasing, British drift, story continuity and style. The reports run on your phone for free. Claude's deep check and rewrites use your Claude plan.</p>
+</div></header>
+<nav class="tabs wrap" role="tablist" aria-label="Views">
+<button id="tWrite" role="tab" aria-selected="true">Write</button>
+<button id="tReview" role="tab" aria-selected="false">Review</button>
+</nav>
+
+<style>
+#draft{width:100%;height:55vh;min-height:280px;margin-top:10px;padding:16px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:17px/1.7 Literata,Georgia,serif;resize:vertical}
+.note{font-size:14px;color:var(--soft);margin:10px 0 0}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 14px}
+#wc{font-size:14px;color:var(--soft)}
+#status{font-size:15px;color:var(--soft);margin:0 0 14px;min-height:1em}
+details{border:1.5px solid var(--line);border-radius:12px;padding:4px 14px;margin:0 0 40px}
+summary{font-weight:600;min-height:44px;display:flex;align-items:center;cursor:pointer}
+#myWords{width:100%;min-height:140px;font:16px/1.5 Inter,sans-serif;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-bottom:12px}
+</style>
+<section id="write" class="wrap">
+<p class="note" id="sampleNote" hidden>Sample text is loaded below. Replace it with your own chapter.</p>
+<textarea id="draft" aria-label="Your chapter" spellcheck="true" placeholder="Paste or type your chapter here."></textarea>
+<div id="wc" aria-live="polite"></div>
+<div class="btns">
+<button class="pri" id="go">Check my writing</button>
+<button id="rwSel" class="needsClaude">Rewrite selected text</button>
+<label class="btn" for="file">Open manuscript or chapters</label><input type="file" id="file" accept=".docx,.txt,.md,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden>
+<button id="copy">Copy text</button>
+<button id="clear">Clear</button>
+</div>
+<p id="status" aria-live="polite"></p>
+<details>
+<summary>My words and names</summary>
+<p class="msg">One word per line. Spellcheck skips these. Story names like Jasper, Whitlock, Maebeth and Abel and Southern words like y'all and fixin' are already included.</p>
+<textarea id="myWords" aria-label="My words, one per line" spellcheck="false"></textarea>
+</details>
+</section>
+
+<style>
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips button{min-height:44px;padding:8px 14px;font-size:15px;border-radius:999px}
+.chips button[aria-selected=true]{background:var(--band);color:#fff;border-color:var(--band)}
+.chips b{background:var(--acc);color:#1a0b07;border-radius:999px;padding:0 8px;font-size:13px}
+.why{color:var(--soft);max-width:65ch;margin:0 0 14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:14px 0}
+.fig{background:var(--card);border-radius:12px;padding:14px}
+.fig strong{display:block;font-size:34px;line-height:1.1}
+.fig span{font-size:14px;color:var(--soft)}
+.meter{height:14px;background:var(--line);border-radius:99px;overflow:hidden;margin:6px 0 4px}
+.meter i{display:block;height:100%;background:var(--acc)}
+.rows{list-style:none;padding:0;margin:8px 0 24px}
+.rows>li{border-bottom:1px solid var(--line);padding:4px 0}
+.rows .jump,.rows .go{width:100%;border:0;background:none;border-radius:0;justify-content:flex-start;text-align:start;flex-wrap:wrap;padding:10px 4px;font-weight:400}
+.rows .name{font-weight:600;flex:1 1 150px}
+.rows .bar{flex:2 1 160px;height:10px;background:var(--line);border-radius:99px;overflow:hidden}
+.rows .bar i{display:block;height:100%;background:var(--barc)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;padding:0 4px 8px}
+.acts button{min-height:44px;padding:6px 14px;font-size:15px}
+.ctx{display:block;font:16px/1.5 Literata,Georgia,serif}
+.ctx b{background:var(--mk);font-weight:600;border-radius:3px;padding:0 2px}
+.marked{white-space:pre-wrap;font:17px/1.75 Literata,Georgia,serif;background:var(--card);padding:18px;border-radius:12px;margin:8px 0 40px}
+mark{background:var(--mk);color:inherit;border-bottom:2px solid var(--acc);border-radius:2px}
+mark.flash{outline:3px solid var(--acc)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 10px}
+.prog{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+</style>
+<style>
+#scopeBar{margin-top:14px}
+#scopeBar label{display:block;font-weight:600;margin-bottom:6px}
+#scope{width:100%;max-width:520px;min-height:48px;font:16px Inter,sans-serif;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+</style>
+<section id="review" class="wrap" hidden>
+<div id="scopeBar" hidden><label for="scope">What to check</label><select id="scope"></select></div>
+<div class="chips" id="chips" role="tablist" aria-label="Reports"></div>
+<div id="panel"></div>
+</section>
+
+<style>
+#dlg{position:fixed;inset:0;background:rgb(0 0 0/.55);display:flex;align-items:flex-end;justify-content:center;z-index:9;padding:12px}
+#dlg[hidden]{display:none}
+#dlg .box{background:var(--bg);color:var(--ink);width:100%;max-width:720px;max-height:88vh;overflow:auto;border-radius:16px;padding:18px}
+#dlg h2{margin-top:0}
+.opt{background:var(--card);border-radius:12px;padding:14px;margin:10px 0}
+.opt p{font:17px/1.65 Literata,Georgia,serif;margin:0 0 10px;white-space:pre-wrap}
+.orig{font:16px/1.6 Literata,Georgia,serif;border-left:4px solid var(--acc);padding-left:12px;white-space:pre-wrap}
+</style>
+<div id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="box">
+<h2 id="dlgT" tabindex="-1">Rewrites</h2>
+<div id="dlgBody"></div>
+<div class="tools"><button id="dlgMore" class="needsClaude">Three more</button><button id="dlgClose">Close</button></div>
+</div></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='freeChecker.draft',WKEY='freeChecker.myWords',LKEY='freeChecker.lt';
+const SAMPLE=`Bella walked slowly into the kitchen. She saw that the window was broken. She felt a chill run down her spine. She could hear the rain outside, and she really didn't know what to do, so she just stood there for a very long time while the storm kept getting louder and louder and the lights flickered on and off above the old wooden table that Ma Maebeth had left in the house when the family moved on.
+
+The glass had been shattered by someone. “Who's there?” she exclaimed loudly. Nobody answered. Its a strange night, she thought. Something shifted in the air — not fear, exactly, but something older. Suddenly, the door opened and Jasper stepped into the the doorway. Her heart skipped a beat.
+
+“Y'all fixin' to stand there all night?” he smiled. His voice was barely above a whisper. She realised she'd been holding her breath. Pa Able would've laughed at the pair of them. She pulled her cream cable-knit tighter. The weight of it all settled over her like a quiet tapestry of colour. Silence. Rain. Waiting.`;
+
+const CATS=[
+['summary','Summary',''],
+['claude',"Claude's notes",'A deeper read by Claude for grammar, clarity, AI-sounding phrasing, British drift and continuity slips inside the chapter. It keeps Southern idiom, dialect and jokes. This uses your Claude plan.'],
+['spelling','Spelling','Words not in the American English dictionary. Tap Suggest for fixes, or add names and dialect to My words.'],
+['lt','Grammar engine','A full free grammar checker (LanguageTool) for tense, agreement, commas and word choice. Your text goes to LanguageTool’s servers to be checked. It runs slowly on purpose to stay inside their free limits.'],
+['grammar','Grammar','Slips like doubled words, “could of”, “its a”, a or an, stray spaces and missing capitals.'],
+['ai','AI tells','Phrasing that makes prose read as machine-written: stock phrases, “not X but Y” contrasts, heavy em dashes, strings of fragments. Fixing these makes the voice yours. No checker can promise a detector result, since detectors are unreliable.'],
+['story','Story checks','Your rules for Unbound by the Southern Sun: Abel’s spelling, the family names, no werewolves, Edward never hearing Bella, outfits already worn, and lines that tell instead of showing the words.'],
+['british','British drift','British spellings and phrasing that slip into drafts. The story is American.'],
+['long','Long sentences','Sentences over 30 words. One now and then is fine; a string of them tires the reader.'],
+['passive','Passive voice','Phrases like “was taken” or “were seen” hide who acted. Keep them when that is the point.'],
+['adverbs','Adverbs','Words ending in -ly. A stronger verb often does the job.'],
+['weak','Filler words','Words that soften a line without adding meaning. Leave them in dialogue when they are the character talking.'],
+['filter','Filter words','“She saw”, “he felt”, “I heard” put a layer between the reader and the moment.'],
+['echo','Repeated words','The same word twice within about 40 words.'],
+['starts','Same starts','Three or more sentences in a row that begin with the same word.'],
+['tags','Dialogue tags','Fancy tags, adverbs on tags, and tags that are not speech. Nobody can smile a word.'],
+['cliche','Clichés','Stock phrases readers have seen many times.'],
+['overused','Overused words','Your most frequent words. Check whether any has become a crutch.']];
+const NAME=Object.fromEntries(CATS.map(c=>[c[0],c[1]]));
+const WHY=Object.fromEntries(CATS.map(c=>[c[0],c[2]]));
+
+const STOP=new Set(`the a an and or but if of to in on at by for with from as is are was were be been being it its this that these those he she they them his her their hers i me my we our you your not no so do did does had has have will would could should can just than then there here what when where who which how all any some into out up down over about after before again very too also only own same such more most other said says say like back even still while one two three know dont didnt cant wasnt couldnt wouldnt im youre hes shes theyre thats`.split(/\s+/));
+const NOTLY=new Set(`only family reply early likely unlikely holy ugly july lily belly fly supply apply rely imply comply ally bully jelly holly sally kelly emily billy daily weekly monthly yearly hourly friendly unfriendly lonely lovely silly smelly curly hilly chilly costly deadly elderly lively orderly wobbly bubbly cuddly prickly sly italy anomaly assembly butterfly dragonfly firefly folly gully melancholy monopoly rally tally wily lowly jolly ghastly ghostly heavenly worldly manly womanly scholarly surly burly beastly bodily oily woolly molly polly`.split(/\s+/));
+const ALLOW=new Set(`jasper bella whitlock whitlocks maebeth beau hannah abel samuel ben ruth esther naomi peter charlotte maria maggie rosalie rose carlisle esme alice emmett edward cullen cullens charlie swan abby sarah angie vi victoria galveston houston paterson patersons billy quileute forks renee renée wiccan wiccans volturi aro laurent james seattle texas texan texans unbound
+y'all yall ain't aint fixin reckon darlin ma'am sugar gonna gotta wanna 'em em 'cause cause ol' yonder holler kinfolk mama daddy granny nana mawmaw pawpaw meemaw howdy dang durn lordy britches varmint ya yer cain't y'know c'mon nothin somethin anythin everythin an' 'til til lil li'l mornin evenin goin doin sayin okay ok hon mm hmm mhm uh huh`.split(/\s+/));
+
+const words=s=>(s.match(/[A-Za-z0-9’']+/g)||[]);
+const rx=(list,flags='gi')=>new RegExp('\\b(?:'+list.join('|')+')\\b',flags);
+
+const GR=[
+[/\b([A-Za-z]+)\s+\1\b/gi,'The same word twice in a row.'],
+[/\b(could|should|would|must|might)\s+of\b/gi,'Use “have”, not “of”.',null,m=>m[1]+' have'],
+[/\balot\b/gi,'“A lot” is two words.',null,()=>'a lot'],
+[/\byour\s+(?=welcome|right|wrong|going|not\b|so\b)/gi,'Probably “you’re” (you are).',null,()=>'you’re '],
+[/\bits\s+(?=a\b|an\b|the\b|not\b|been\b|going\b|so\b|very\b|just\b|all\b|okay\b|ok\b|over\b|time\b|true\b|fine\b|late\b|getting\b)/g,'Probably “it’s” (it is).',null,()=>'it’s '],
+[/\bIts\s+(?=a\b|an\b|the\b|not\b|been\b|going\b|so\b|very\b|just\b|all\b|okay\b|over\b|time\b|true\b|fine\b|late\b|getting\b)/g,'Probably “It’s” (it is).',null,()=>'It’s '],
+[/\btheir\s+(?=is\b|are\b|was\b|were\b)/gi,'Probably “there”.'],
+[/\bloose\s+(?=my|your|his|her|their|our|the|it|track|control)/gi,'Probably “lose”.'],
+[/\ba\s+(?!one\b|once\b|uni|use|usu|eu|ewe|ur)[aeiou][a-z]*/gi,'Use “an” before a vowel sound.'],
+[/\ban\s+(?!h(?:our|onest|onor|onour|eir))[b-df-hj-np-tv-z][a-z]*/gi,'Use “a” before a consonant sound.'],
+[/[ \t]+[,.;:!?](?![.])/g,'Space before punctuation.'],
+[/(?<=\S) {2,}(?=\S)/g,'Extra spaces.',null,()=>' '],
+[/\bi\b(?![’'.])/g,'Capitalize “I”.',null,()=>'I'],
+[/(?:^|[^.]\.[ \t]+)[a-z]/gm,'Sentences start with a capital letter.',1]];
+
+const PASSIVE=/\b(?:am|is|are|was|were|be|been|being)\s+(?:[a-z]+ly\s+)?(?:[a-z]+ed|known|seen|done|given|taken|made|written|found|told|held|kept|left|thrown|shown|born|built|caught|drawn|driven|eaten|fallen|forgotten|hidden|broken|chosen|spoken|stolen|torn|worn|bitten|beaten|shaken|struck|bought|brought|taught|sold|sent|spent|won|lost|paid|heard|meant)\b/gi;
+const WEAK=['very','really','just','quite','rather','somewhat','actually','basically','literally','totally','completely','absolutely','suddenly','definitely','certainly','simply','pretty much','began to','started to','seemed to','a bit','a little','sort of','kind of','in order to','all of a sudden','for some reason'];
+const FILTER=['could (?:see|hear|feel|smell|tell)','felt','feel','feels','saw','sees','heard','hears','noticed','notices','realized','realised','realizes','wondered','watched','seemed','seems','knew','decided'];
+const CLICHE=['at the end of the day','in the nick of time','heart skipped a beat','time stood still','dead of night','like the plague','crystal clear','cold as ice','white as a (?:ghost|sheet)','pale as a ghost','in the blink of an eye','blood ran cold','(?:shiver|chill)s? (?:ran|run|runs) down','butterflies in (?:her|his|my|their) stomach','tears streamed down','jaw dropped','only time will tell','fit as a fiddle','calm before the storm','last but not least','better late than never','easier said than done','every fib(?:er|re) of','orbs','the rest is history','all hell broke loose','scared to death','head over heels','as luck would have it','without a doubt','little did (?:she|he|I|they|we) know','sight for sore eyes','dark and stormy','piercing (?:blue|green|gr[ae]y|black|golden|amber) eyes','smirked','smirks','bit (?:her|his|my) lip'];
+const AIP=['something shifted','something (?:in|inside) (?:her|him|me) (?:shifted|cracked|broke|loosened|settled)','the weight of','a testament to','testament to','tapestry','delve[ds]?','palpable','unspoken','the air between them','in that moment','for a long moment','a beat','beat passed','(?:jaw|jaws) (?:tightened|clenched|ticked)','searched (?:her|his|my|their) face','voice (?:was )?barely above a whisper','barely above a whisper','eyes darkened','despite (?:herself|himself|myself)','(?:let out|released) a breath (?:she|he|I|they) didn.t know','holding (?:her|his|my) breath','breath (?:she|he|I) didn.t know','almost imperceptibl[ey]','the ghost of','ghost of a smile','anchor(?:ed|ing)?','grounding','grounded (?:her|him|me)','warmth (?:bloomed|spread|pooled|flooded)','the world (?:narrowed|tilted|fell away)','heart (?:hammered|thundered|stuttered)','every inch','something like','something (?:dangerous|primal|unreadable)','unreadable','a mix of','a mixture of','electric','electricity','hum(?:med|ming)? with','thrum(?:med|ming)?','lingered','a quiet (?:strength|kind|sort)','quiet (?:intensity|certainty|devotion)','steady presence','soft but firm','with a softness','a small smile','the corner of (?:her|his|my) mouth','did(?:n.t| not) (?:quite )?reach (?:her|his|my) eyes','it was (?:almost )?as if','as though the (?:world|universe)','and somehow','somehow','the faintest','sharp intake of breath','exhaled slowly','a sense of','in a way that','not unkindly','echoed'];
+const BRIT=[['colour','color'],['colours','colors'],['coloured','colored'],['favourite','favorite'],['favour','favor'],['honour','honor'],['neighbour','neighbor'],['neighbours','neighbors'],['behaviour','behavior'],['humour','humor'],['harbour','harbor'],['armour','armor'],['rumour','rumor'],['parlour','parlor'],['grey','gray'],['centre','center'],['theatre','theater'],['metre','meter'],['mum','mom'],['mummy','mommy'],['whilst','while'],['amongst','among'],['learnt','learned'],['spelt','spelled'],['dreamt','dreamed'],['burnt','burned'],['travelled','traveled'],['travelling','traveling'],['cancelled','canceled'],['jewellery','jewelry'],['pyjamas','pajamas'],['cheque','check'],['tyre','tire'],['kerb','curb'],['aluminium','aluminum'],['arse','ass'],['bloody','damn'],['fortnight','two weeks'],['queue','line'],['queued','lined up'],['lorry','truck'],['petrol','gas'],['trousers','pants'],['jumper','sweater'],['car park','parking lot'],['towards','toward'],['afterwards','afterward'],['backwards','backward'],['at the weekend','on the weekend'],['in hospital','in the hospital'],['rubbish','trash'],['flat','apartment'],['mobile','cell phone'],['loo','bathroom'],['torch','flashlight'],['pavement','sidewalk'],['garden','yard'],['autumn','fall'],['cheers','thanks'],['sat there','sitting there'],['stood there waiting','standing there waiting']];
+const WARD=['raspberry velour','cream cable.?knit','camel coat','turquoise and silver'];
+const TAGV='said|asked|replied|whispered|answered|shouted|yelled|called|muttered|murmured|told';
+const BOOK=['exclaimed','retorted','hissed','growled','snapped','barked','chortled','interjected','opined','queried','quipped','snarled','spat','bellowed','declared','stated','uttered','intoned','chirped','purred','breathed','admonished','ventured'];
+
+function sentences(t){const out=[];const re=/[^.!?…\n]+(?:[.!?…]+["'”’)\]]*)?/g;let m;while((m=re.exec(t))){const s=m[0],lead=s.match(/^\s*/)[0].length;if(s.trim()&&/[A-Za-z0-9]/.test(s))out.push({s:m.index+lead,e:m.index+s.replace(/\s+$/,'').length,t:s.trim()})}return out}
+function syl(w){w=w.toLowerCase().replace(/[^a-z]/g,'');if(w.length<=3)return 1;w=w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/,'').replace(/^y/,'');const m=w.match(/[aeiouy]{1,2}/g);return m?m.length:1}
+const norm=raw=>raw.replace(/’/g,"'").replace(/'s$/i,'').replace(/^'+|'+$/g,'');
+const allowed=w=>{const l=w.toLowerCase();return ALLOW.has(l)||my.has(l)||ALLOW.has(l+"'")||/\d/.test(w)||w.length<2||(/^[A-Z]{2,}$/.test(w))};
+
+let lt=[],ltRun=null,text='',tab='write',cat='summary',R=null,notes=[],my=new Set(),bad=new Set(),checked=new Set(),chapters=[],scope=-1;
+const NUMW=new Set('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred first second third last final'.split(' '));
+function findChapters(t){
+const re=/^[ \t]*(#{1,3}[ \t]+\S.*|(?:chapter|part|book)[ \t]+(\S+).*|(?:prologue|preface|epilogue|interlude)\b.*)$/gim;const heads=[];let m;
+while((m=re.exec(t))){const line=m[1].trim();if(line.length>90)continue;
+if(m[2]!==undefined){const w=m[2].replace(/[:.,\-—]+$/,'');if(!(/^\d+$/.test(w)||/^[IVXLC]+$/.test(w)||NUMW.has(w.toLowerCase().split('-')[0])))continue}
+else if(!/^#/.test(line)&&line.split(/\s+/).length>8)continue;
+heads.push({name:line.replace(/^#+\s*/,''),s:m.index})}
+const out=[];if(heads.length&&t.slice(0,heads[0].s).trim())out.push({name:'Opening',s:0});
+heads.forEach(h=>out.push(h));
+out.forEach((c,i)=>c.e=i+1<out.length?out[i+1].s:t.length);
+return out.length>1?out:[]}
+const chapterOf=pos=>chapters.findIndex(c=>pos>=c.s&&pos<c.e);
+const range=()=>scope>=0&&chapters[scope]?chapters[scope]:{s:0,e:text.length};
+const inScope=f=>{const r=range();return f.s>=r.s&&f.s<r.e};
+const BIG=()=>scope<0&&text.length>80000;
+
+function analyze(t){
+const F={};for(const[c]of CATS)F[c]=[];
+const add=(c,s,e,msg,fix)=>F[c].push({s,e,msg,fix});
+const each=(re,fn)=>{re.lastIndex=0;let m;while((m=re.exec(t))){fn(m);if(m[0]==='')re.lastIndex++}};
+for(const[re,msg,last,fx]of GR)each(re,m=>{let s=m.index,e=s+m[0].length;if(last)s=e-1;add('grammar',s,e,msg,fx?fx(m):last?t[s].toUpperCase():undefined)});
+const S=sentences(t);
+const W=[];each(/[A-Za-z][A-Za-z’']*/g,m=>W.push({raw:m[0],w:m[0].toLowerCase().replace(/[’']s$/,'').replace(/[’']/g,''),s:m.index,e:m.index+m[0].length}));
+// spelling
+W.forEach(x=>{const n=norm(x.raw);if(n&&bad.has(n)&&!allowed(n)){const off=x.raw.indexOf(n[0]);add('spelling',x.s+Math.max(0,off),x.s+Math.max(0,off)+n.length,'Not in the dictionary.')}});
+S.forEach(x=>{const n=words(x.t).length;if(n>30)add('long',x.s,x.e,`${n} words. Try splitting it.`)});
+each(PASSIVE,m=>add('passive',m.index,m.index+m[0].length,'Possible passive voice. Who did it?'));
+each(/\b[A-Za-z]+ly\b/g,m=>{if(!NOTLY.has(m[0].toLowerCase()))add('adverbs',m.index,m.index+m[0].length,'Adverb. Is there a stronger verb?')});
+each(rx(WEAK),m=>add('weak',m.index,m.index+m[0].length,/sudden/i.test(m[0])?'“Suddenly” rarely makes a moment feel sudden.':'Filler. Try cutting it.'));
+each(rx(FILTER),m=>add('filter',m.index,m.index+m[0].length,'Filter word. Can the reader experience it directly?'));
+each(rx(CLICHE),m=>add('cliche',m.index,m.index+m[0].length,'Familiar phrase. Can you say it your own way?'));
+// AI tells
+each(rx(AIP),m=>add('ai',m.index,m.index+m[0].length,'Common AI phrasing. Say it in a way only this character would.'));
+each(/\b(?:wasn['’]t|isn['’]t|weren['’]t|aren['’]t|not)\s+(?:just\s+|only\s+|merely\s+|quite\s+|exactly\s+)?[^.!?;\n]{1,40}?[,;.—–]+\s*(?:but\s+|it\s+was\s+|it['’]s\s+|this\s+was\s+|that\s+was\s+)/gi,m=>add('ai',m.index,m.index+m[0].length,'“Not X, but Y” contrast. A strong AI habit. State the thing directly.'));
+const dashes=[];each(/—|–|\s--\s/g,m=>dashes.push(m.index));
+const rate=W.length?dashes.length/W.length*1000:0;
+if(rate>3)dashes.forEach(i=>add('ai',i,i+1,`Em dash. This text has ${rate.toFixed(1)} per 1,000 words. Heavy dash use reads as AI. Try a comma, period or parentheses.`));
+let run=[];const flushRun=()=>{if(run.length>=3)run.forEach(x=>add('ai',x.s,x.e,'Run of tiny fragments. A common AI rhythm when it is not dialogue.'));run=[]};
+S.forEach(x=>{if(words(x.t).length<=3&&!/["“”]/.test(x.t))run.push(x);else flushRun()});flushRun();
+// British
+const bmap=new Map(BRIT.map(([b,a])=>[b,a]));
+each(rx(BRIT.map(b=>b[0].replace(/ /g,'\\s+'))),m=>{const k=m[0].toLowerCase().replace(/\s+/g,' ');const a=bmap.get(k)||'';let fx=a;if(/^[A-Z]/.test(m[0]))fx=a.charAt(0).toUpperCase()+a.slice(1);add('british',m.index,m.index+m[0].length,`British. American usage: “${a}”.`,['flat','garden','mobile','cheers','torch','autumn','bloody'].includes(k)?undefined:fx)});
+each(/\b(?:real|recogn|apolog|organ|critic|emphas|sympath|memor|special|util|categor|minim|maxim|summar|personal|tantal|harmon|agon|mesmer|scrutin|paralys|analys)is(e|ed|es|ing|ation)\b/gi,m=>add('british',m.index,m.index+m[0].length,'British -ise spelling. American uses -ize (or -yze).',m[0].replace(/lys/i,'lyz').replace(/is(e|ed|es|ing|ation)$/i,'iz$1')));
+// story checks (Unbound)
+each(/\b(?:Pa|Ma)\s+Able\b|(?<=[a-z,;:]\s)Able\b(?!\s+to)/g,m=>add('story',m.index,m.index+m[0].length,'Spelled Abel, never “Able”.',m[0].replace('Able','Abel')));
+each(/\b(?:Ma\s+Abel|Ma\s+Beau|Pa\s+Hannah|Pa\s+Maebeth)\b/g,m=>add('story',m.index,m.index+m[0].length,'Name mix-up: it is Ma Maebeth, Pa Beau, Ma Hannah and Pa Abel.'));
+each(/\b(?:werewol(?:f|ves)|phas(?:ed|ing)|wolf\s+pack|imprint(?:ed|ing)|shape-?shift\w*|the\s+pack)\b/gi,m=>add('story',m.index,m.index+m[0].length,'No werewolves in this AU.'));
+each(/\bEdward\b[^.!?\n]{0,60}?\b(?:read|reads|reading|heard|hear|hears|hearing)\b[^.!?\n]{0,25}?\b(?:her|Bella['’]s)\s+(?:thoughts|mind)\b/g,m=>add('story',m.index,m.index+m[0].length,'Edward could never hear Bella’s thoughts.'));
+each(/\b(?:said\s+something\s+in\s+[A-Z][a-z]+|I['’]ll\s+tell\s+you\s+(?:another|some)\s+(?:day|time)|told\s+(?:her|him|them|me)\s+(?:everything|the\s+whole\s+story|all\s+about\s+it))\b/g,m=>add('story',m.index,m.index+m[0].length,'Put the actual words or story on the page.'));
+for(const p of WARD){let first=null;each(new RegExp(p,'gi'),m=>{if(first===null){first=m.index;add('story',m.index,m.index+m[0].length,'Signature outfit. First time it appears in this text.');return}const ci=chapterOf(first);add('story',m.index,m.index+m[0].length,`Outfit already worn${ci>=0?' in '+chapters[ci].name:' earlier'}. Give her something new.`)})}
+// dialogue tags
+each(new RegExp('\\b(?:'+TAGV+')\\s+[a-z]+ly\\b','gi'),m=>add('tags',m.index,m.index+m[0].length,'Adverb on a dialogue tag. Let the line carry the tone.'));
+each(rx(BOOK),m=>add('tags',m.index,m.index+m[0].length,'Fancy tag. Plain “said” is nearly invisible to readers.'));
+each(/[,!?]["”]\s+(?:he|she|they|I|we|[A-Z][a-z]+)\s+(smiled|laughed|grinned|sighed|shrugged|nodded|chuckled|smirked|giggled|frowned)/g,m=>{const v=m[1];const s=m.index+m[0].length-v.length;add('tags',s,s+v.length,'An action, not speech. End the line with a period and make it a beat.')});
+// echoes, starts, overused
+const last={};W.forEach((x,i)=>{if(x.w.length<4||STOP.has(x.w))return;const p=last[x.w];if(p!==undefined&&i-p<=40)add('echo',x.s,x.e,`“${x.w}” was used ${i-p} words earlier.`);last[x.w]=i});
+const firsts=S.map(x=>(x.t.match(/[A-Za-z’']+/)||[''])[0].toLowerCase());
+for(let i=2;i<S.length;i++)if(firsts[i]&&firsts[i]===firsts[i-1]&&firsts[i]===firsts[i-2]){const off=S[i].t.search(/[A-Za-z]/);add('starts',S[i].s+off,S[i].s+off+firsts[i].length,`Third sentence or more in a row starting with “${firsts[i]}”.`)}
+const cnt={};W.forEach(x=>{if(x.w.length>=4&&!STOP.has(x.w))cnt[x.w]=(cnt[x.w]||0)+1});
+const top=Object.entries(cnt).filter(e=>e[1]>=3).sort((a,b)=>b[1]-a[1]).slice(0,10);
+const topSet=new Map(top);W.forEach(x=>{if(topSet.has(x.w))add('overused',x.s,x.e,`“${x.w}” appears ${topSet.get(x.w)} times.`)});
+lt.forEach(q=>{let i=t.indexOf(q.quote,Math.max(0,q.pos-300));if(i<0||i>q.pos+5000)i=t.indexOf(q.quote);if(i<0)return;add('lt',i,i+q.quote.length,q.msg,q.fix)});
+// Claude's notes, re-found by quote so they survive edits
+let from=0;notes.forEach(n=>{let i=t.indexOf(n.quote,from);if(i<0)i=t.indexOf(n.quote);if(i<0)return;from=i;add('claude',i,i+n.quote.length,`${n.kind?n.kind.charAt(0).toUpperCase()+n.kind.slice(1)+': ':''}${n.problem}`,n.fix||undefined)});
+for(const c in F)F[c].sort((a,b)=>a.s-b.s);
+return {F,top,W};
+}
+function stats(t){
+const W=t.match(/[A-Za-z][A-Za-z’']*/g)||[],S=sentences(t);
+const syls=W.reduce((n,x)=>n+syl(x),0),nw=W.length||1,ns=S.length||1;
+const lens=S.map(x=>words(x.t).length);
+const dlg=(t.match(/[“"][^”"]*[”"]/g)||[]).reduce((n,q)=>n+q.length,0);
+const dash=(t.match(/—|–|\s--\s/g)||[]).length;
+let mn=Infinity,mx=0;for(const l of lens){if(l<mn)mn=l;if(l>mx)mx=l}
+return {words:W.length,sents:S.length,paras:t.split(/\n+/).filter(p=>p.trim()).length,
+avg:Math.round(nw/ns),min:lens.length?mn:0,max:mx,
+ease:Math.max(0,Math.min(100,Math.round(206.835-1.015*(nw/ns)-84.6*(syls/nw)))),
+grade:Math.max(1,Math.round(0.39*(nw/ns)+11.8*(syls/nw)-15.59)),
+mins:Math.max(1,Math.round(W.length/230)),dlg:t.length?Math.round(dlg/t.length*100):0,dash:W.length?dash/W.length*1000:0};
+}
+
+// spellcheck worker
+let worker=null,wid=0,spellState='loading';const pend={};
+try{worker=new Worker('spell-worker.js');worker.onmessage=e=>{const p=pend[e.data.id];delete pend[e.data.id];p&&p(e.data)};worker.onerror=()=>{spellState='off';if(tab==='review')panel()}}catch(e){spellState='off'}
+const ask=msg=>new Promise(r=>{if(!worker)return r({error:'no worker'});const id=++wid;pend[id]=r;worker.postMessage({...msg,id})});
+async function spell(){
+if(!worker||!R)return;
+const todo=[...new Set(R.W.map(x=>norm(x.raw)).filter(w=>w&&!allowed(w)&&!checked.has(w)))];
+if(!todo.length){spellState='ready';return}
+const res=await ask({op:'check',words:todo});
+if(res.error){spellState='off';if(tab==='review'&&cat==='spelling')panel();return}
+todo.forEach(w=>checked.add(w));res.bad.forEach(w=>bad.add(w));spellState='ready';
+if(tab==='review'){R=analyze(text);chips();panel()}
+}
+
+// Claude
+let sample=null;
+const VOICE=`This is a chapter of "Unbound by the Southern Sun", a long Twilight fan fiction centered on Jasper Whitlock, with Southern Texan characters (Houston, Galveston). House rules: American English, never British spelling or phrasing. Keep Southern idiom, dialect spellings (y'all, fixin', ain't), humor, and each character's individual voice; never flatten them into neutral or formal wording, and never cut jokes. Bella is well read with a big vocabulary but is a modern American, not British or old-world. Family names: Ma Maebeth, Pa Beau, Ma Hannah, Pa Abel (spelled Abel, never Able). No werewolves exist in this story. Edward could never hear Bella's thoughts.`;
+const toJSON=v=>{if(typeof v==='string'){const m=v.match(/\{[\s\S]*\}/);return m?JSON.parse(m[0]):null}return v};
+const errText=e=>e&&e.code==='rate_limited'?'Claude is busy right now. Wait a minute and try again.':e&&e.code==='not_granted'?'Claude features were not allowed. You can allow them next time you tap.':'Claude could not answer. Try again in a moment.';
+(async()=>{try{sample=await window.claude?.use?.('sample')}catch(e){sample=null}
+document.querySelectorAll('.needsClaude').forEach(b=>b.hidden=!sample);if(tab==='review')panel()})();
+document.querySelectorAll('.needsClaude').forEach(b=>b.hidden=true);
+
+// LanguageTool (free grammar engine)
+function saveLT(){try{localStorage.setItem(LKEY,JSON.stringify(lt))}catch(e){}}
+function ltChunks(a,b){const out=[];const re=/[^\n]*\n*/g;let st=a,m;re.lastIndex=a;
+while(re.lastIndex<b&&(m=re.exec(text))&&m[0]){const end=Math.min(b,m.index+m[0].length);if(end-st>18000&&m.index>st){out.push([st,m.index]);st=m.index}if(end>=b)break}
+if(b>st)out.push([st,b]);
+return out.flatMap(([x,y])=>{const r=[];for(let i=x;i<y;i+=19000)r.push([i,Math.min(y,i+19000)]);return r})}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function runLT(){
+if(ltRun)return;const r=range(),ch=ltChunks(r.s,r.e);if(!ch.length)return;
+ltRun={stop:false,done:0,total:ch.length,msg:''};panel();
+const fresh=[];
+try{
+for(const[a,b]of ch){
+if(ltRun.stop)break;
+const body=new URLSearchParams({text:text.slice(a,b),language:'en-US',disabledCategories:'TYPOS,TYPOGRAPHY',disabledRules:'WHITESPACE_RULE,EN_QUOTES,DASH_RULE,COMMA_PARENTHESIS_WHITESPACE'});
+let res;for(let tries=0;tries<3;tries++){res=await fetch('https://api.languagetool.org/v2/check',{method:'POST',body});if(res.status!==429)break;ltRun.msg='LanguageTool asked us to slow down. Waiting a minute…';panel();await wait(61000)}
+if(!res.ok)throw new Error('status '+res.status);
+const j=await res.json();
+for(const m of j.matches||[]){const pos=a+m.offset,quote=text.substr(pos,m.length);if(!quote.trim())continue;fresh.push({pos,quote,msg:m.message,fix:m.replacements&&m.replacements[0]?m.replacements[0].value:undefined})}
+ltRun.done++;ltRun.msg='';
+lt=lt.filter(q=>q.pos<r.s||q.pos>=r.e).concat(fresh).sort((x,y)=>x.pos-y.pos);saveLT();R=analyze(text);chips();panel();
+if(ltRun.done<ltRun.total)await wait(Math.max(3500,(b-a)/70000*60000));
+}
+ltRun=null;R=analyze(text);chips();panel();
+}catch(e){ltRun=null;R=analyze(text);chips();panel();const el=$('ltMsg');if(el)el.textContent=location.hostname.endsWith('claude.ai')||location.hostname.includes('claudeusercontent')?'Claude pages cannot reach LanguageTool. Use your GitHub Pages copy of the checker for this report.':'LanguageTool could not be reached. Check your connection and try again in a minute. Anything already checked is kept.'}
+}
+function ltTop(){
+if(ltRun)return `<p aria-live="polite">Checking part ${Math.min(ltRun.done+1,ltRun.total)} of ${ltRun.total}… ${esc(ltRun.msg)}</p><div class="prog" aria-hidden="true"><i style="width:${ltRun.done/ltRun.total*100}%"></i></div><p class="msg">Results appear as each part finishes. Keep this page open.</p><div class="tools"><button id="ltStop">Stop</button></div>`;
+const r=range(),n=ltChunks(r.s,r.e).length,mins=Math.max(1,Math.round((r.e-r.s)/70000)),where=scope<0?(chapters.length>1?'the whole manuscript':'this text'):chapters[scope].name;
+return `<div class="tools"><button class="pri" id="ltGo">${n4('lt')?'Check again':'Run free grammar check'}: ${esc(where)}</button></div><p class="msg" id="ltMsg" aria-live="polite">${n} part${n===1?'':'s'}, about ${mins} minute${mins===1?'':'s'}. Free, no Claude usage. Results are saved on this phone.</p>`}
+
+let deep=null;
+function chunkUp(t){const paras=t.split(/(\n+)/);const chunks=[];let cur='',n=0;
+for(const p of paras){const w=words(p).length;if(n+w>1100&&cur.trim()){chunks.push(cur);cur='';n=0}cur+=p;n+=w}
+if(cur.trim())chunks.push(cur);return chunks}
+async function runDeep(){
+if(!sample||deep)return;
+const r=range(),chunks=chunkUp(text.slice(r.s,r.e));
+notes=notes.filter(n=>{const i=text.indexOf(n.quote);return i>=0&&(i<r.s||i>=r.e)});
+deep={ctl:new AbortController(),done:0,total:chunks.length};R=analyze(text);chips();panel();
+try{
+for(const c of chunks){
+const prompt=`${VOICE}\n\nCheck the passage below. Report only real problems of these kinds: grammar (errors a careful copy editor would fix), ai (phrasing that reads as AI-written: stock phrases, "not X but Y" contrasts, overused em dashes, tidy lists of three, closing lines that explain what the scene already showed, vague emotional abstractions like "something shifted"), british (British spelling or phrasing), clarity (confusing sentences), continuity (contradictions inside this passage). Do not flag dialect, Southern idiom, deliberate fragments in dialogue, or style choices that fit the character's voice.\n\nReturn JSON only, no other text: {"notes":[{"quote":"text copied exactly from the passage, 3 to 15 words","kind":"grammar|ai|british|clarity|continuity","problem":"one short plain sentence","fix":"replacement text for the quote that keeps the voice, or empty string"}]}. At most 25 notes.\n\nPASSAGE:\n${c}`;
+const v=toJSON(await sample.json(prompt,{signal:deep.ctl.signal,modelTier:'default'}));
+(v&&Array.isArray(v.notes)?v.notes:[]).forEach(x=>{if(x&&typeof x.quote==='string'&&x.quote.trim())notes.push({quote:x.quote,kind:String(x.kind||''),problem:String(x.problem||''),fix:typeof x.fix==='string'?x.fix:''})});
+deep.done++;R=analyze(text);chips();panel();
+}
+deep=null;R=analyze(text);chips();panel();
+}catch(e){const stopped=deep&&deep.ctl.signal.aborted;deep=null;R=analyze(text);chips();panel();if(!stopped)$('deepMsg')&&($('deepMsg').textContent=errText(e))}
+}
+
+// rewrite dialog
+let rwTarget=null,rwCtl=null,lastFocus=null;
+function openRewrite(s,e){
+if(!sample)return;
+const passage=text.slice(s,e);if(!passage.trim()){$('status').textContent='Select some text first.';return}
+rwTarget={s,e,orig:passage};lastFocus=document.activeElement;$('dlg').hidden=false;$('dlgT').focus();fetchRewrites();
+}
+async function fetchRewrites(){
+const {s,e,orig}=rwTarget;
+const before=text.slice(Math.max(0,s-500),s),after=text.slice(e,e+300);
+$('dlgBody').innerHTML=`<p class="msg">Your text</p><div class="orig"></div><p id="rwMsg" aria-live="polite">Asking Claude…</p>`;
+$('dlgBody').querySelector('.orig').textContent=orig;
+rwCtl?.abort();rwCtl=new AbortController();
+const prompt=`${VOICE}\n\nRewrite the passage three different ways. Keep its meaning, point of view, tense, dialect, Southern idiom and any jokes. Make it read like a skilled human novelist wrote it: concrete and specific, varied sentence rhythm, no stock phrases, no "not X but Y" constructions, few or no em dashes, American spelling. Keep roughly the same length unless the passage is padded.\n\nText just before (context only, do not rewrite): """${before}"""\nText just after (context only): """${after}"""\n\nPASSAGE TO REWRITE:\n"""${orig}"""\n\nReturn JSON only, no other text: {"options":["first rewrite","second rewrite","third rewrite"]}`;
+try{
+const v=toJSON(await sample.json(prompt,{signal:rwCtl.signal,modelTier:'default'}));
+const opts=(v&&Array.isArray(v.options)?v.options:[]).filter(o=>typeof o==='string'&&o.trim());
+$('rwMsg').textContent=opts.length?'Pick one, or close to keep yours.':'No rewrites came back. Try again.';
+opts.forEach((o,i)=>{const d=document.createElement('div');d.className='opt';const p=document.createElement('p');p.textContent=o;const b=document.createElement('button');b.className='pri';b.textContent=`Use option ${i+1}`;b.onclick=()=>{applyFix(rwTarget.s,rwTarget.e,rwTarget.orig,o);closeDlg()};d.append(p,b);$('dlgBody').append(d)});
+}catch(err){if(!rwCtl.signal.aborted)$('rwMsg').textContent=errText(err)}
+}
+function closeDlg(){rwCtl?.abort();$('dlg').hidden=true;lastFocus?.focus?.()}
+$('dlgClose').onclick=closeDlg;$('dlgMore').onclick=fetchRewrites;
+$('dlg').addEventListener('keydown',e=>{if(e.key==='Escape')closeDlg()});
+
+function applyFix(s,e,orig,rep){
+if(text.slice(s,e)!==orig){const i=text.indexOf(orig);if(i<0){$('status').textContent='That text changed, so the fix was not applied.';return}s=i;e=i+orig.length}
+text=text.slice(0,s)+rep+text.slice(e);draft.value=text;save();count();
+if(tab==='review'){chapters=findChapters(text);R=analyze(text);chips();panel();spell()}
+}
+
+// UI
+const draft=$('draft');
+function save(){try{localStorage.setItem(KEY,text)}catch(e){}}
+function saveWords(){try{localStorage.setItem(WKEY,[...my].join('\n'))}catch(e){}}
+function count(){$('wc').textContent=`${words(text).length.toLocaleString()} words`}
+function setTab(t){tab=t;$('write').hidden=t!=='write';$('review').hidden=t!=='review';$('tWrite').setAttribute('aria-selected',t==='write');$('tReview').setAttribute('aria-selected',t==='review');if(t==='review')review()}
+function review(){chapters=findChapters(text);if(scope>=chapters.length)scope=-1;scopeBar();R=analyze(text);chips();panel();spell()}
+function scopeBar(){
+$('scopeBar').hidden=chapters.length<2;if(chapters.length<2){scope=-1;return}
+$('scope').innerHTML=`<option value="-1">Whole manuscript (${chapters.length} chapters)</option>`+chapters.map((c,i)=>`<option value="${i}">${esc(c.name.length>60?c.name.slice(0,60)+'…':c.name)}</option>`).join('');
+$('scope').value=String(scope)}
+const inList=c=>R.F[c].filter(inScope);
+const n4=c=>c==='overused'?R.top.length:inList(c).length;
+function chips(){$('chips').innerHTML=CATS.map(([c,n])=>`<button role="tab" data-c="${c}" aria-selected="${c===cat}">${esc(n)}${c==='summary'?'':` <b>${n4(c)}</b>`}</button>`).join('')}
+function ease(e){return e>=80?'very easy':e>=70?'easy':e>=60?'plain English':e>=50?'fairly hard':e>=30?'hard':'very hard'}
+let stCache={k:'',v:null};
+function curStats(){const r=range(),k=r.s+':'+r.e+':'+text.length;if(stCache.k!==k)stCache={k,v:stats(text.slice(r.s,r.e))};return stCache.v}
+function summary(){
+const s=curStats();if(!s.words)return '<h2>Nothing to check yet</h2><p class="why">Go back to Write and paste or open your manuscript.</p>';
+const rows=CATS.slice(1).filter(c=>(c[0]!=='claude'||notes.length)&&(c[0]!=='lt'||lt.length)).map(([c,n])=>[c,n,n4(c)]).sort((a,b)=>b[2]-a[2]);
+const mx=Math.max(1,...rows.map(r=>r[2]));
+const variety=s.max-s.min>=15?'Good variety.':'Try mixing short and long sentences.';
+let byCh='';
+if(scope<0&&chapters.length>1){const skip=new Set(['overused','echo']);const tot=chapters.map(()=>0);for(const c in R.F){if(skip.has(c))continue;for(const f of R.F[c]){const i=chapterOf(f.s);if(i>=0)tot[i]++}}
+const cw=chapters.map(c=>Math.max(1,words(text.slice(c.s,c.e)).length));const per=tot.map((t,i)=>t/cw[i]*1000);const pm=Math.max(1,...per);
+byCh=`<h2>By chapter</h2><p class="msg">Flags per 1,000 words, so long and short chapters compare fairly. Tap a chapter to check just that one.</p><ul class="rows">${chapters.map((c,i)=>`<li><button class="go" data-ch="${i}"><span class="name">${esc(c.name)}: ${tot[i]} flags, ${per[i].toFixed(0)} per 1,000</span><span class="bar" aria-hidden="true"><i style="width:${per[i]/pm*100}%"></i></span></button></li>`).join('')}</ul>`}
+return `<h2>${s.words.toLocaleString()} words, readability ${ease(s.ease)}</h2>
+<p class="why">Sentences average ${s.avg} words, from ${s.min} to ${s.max}. ${variety} About ${s.dlg}% of the text is dialogue. Em dashes: ${s.dash.toFixed(1)} per 1,000 words${s.dash>3?', which is high':''}.</p>
+<div class="figs">
+<div class="fig"><strong>${s.sents.toLocaleString()}</strong><span>sentences</span></div>
+<div class="fig"><strong>${s.paras.toLocaleString()}</strong><span>paragraphs</span></div>
+<div class="fig"><strong>${s.mins>=120?Math.round(s.mins/60)+' hr':s.mins+' min'}</strong><span>reading time</span></div>
+<div class="fig"><strong>Grade ${s.grade}</strong><span>reading level</span></div>
+</div>
+<p style="margin:0">Reading ease ${s.ease} out of 100</p><div class="meter" aria-hidden="true"><i style="width:${s.ease}%"></i></div>
+<p class="msg" style="margin-bottom:18px">Most novels land between 70 and 85.</p>
+<div class="tools"><button id="speak">Read summary aloud</button>${!lt.length?'<button data-go="lt">Run free grammar check</button>':''}${sample&&!n4('claude')?'<button data-go="claude">Get Claude’s notes</button>':''}</div>
+<h2>What to look at</h2>
+<ul class="rows">${rows.map(([c,n,k])=>`<li><button class="go" data-go="${c}"><span class="name">${esc(n)}: ${k.toLocaleString()}</span><span class="bar" aria-hidden="true"><i style="width:${k/mx*100}%"></i></span></button></li>`).join('')}</ul>${byCh}`}
+function ctx(f){const a=Math.max(0,f.s-40),b=Math.min(text.length,f.e+40);return (a>0?'…':'')+esc(text.slice(a,f.s).replace(/\s+/g,' '))+'<b>'+esc(text.slice(f.s,f.e))+'</b>'+esc(text.slice(f.e,b).replace(/\s+/g,' '))+(b<text.length?'…':'')}
+function marked(list){const r=range();let h='',p=r.s;list.forEach(f=>{if(f.s<p)return;h+=esc(text.slice(p,f.s))+`<mark id="m${f.s}">${esc(text.slice(f.s,f.e))}</mark>`;p=f.e});return h+esc(text.slice(p,r.e))}
+function claudeTop(){
+if(!sample)return '<p class="why">Claude features are not available in this view. Open the checker from the Claude app or claude.ai.</p>';
+if(deep)return `<p aria-live="polite">Claude is reading part ${Math.min(deep.done+1,deep.total)} of ${deep.total}…</p><div class="prog" aria-hidden="true"><i style="width:${deep.done/deep.total*100}%"></i></div><p class="msg">Notes appear as each part finishes. You can leave this tab open and keep reading.</p><div class="tools"><button id="deepStop">Stop</button></div>`;
+const r=range(),parts=chunkUp(text.slice(r.s,r.e)).length,where=scope<0?(chapters.length>1?'the whole manuscript':'this text'):chapters[scope].name;
+return `<div class="tools"><button class="pri" id="deepGo">${n4('claude')?'Check again':'Run Claude’s deep check'}: ${esc(where)}, ${parts} part${parts===1?'':'s'}</button></div><p class="msg" id="deepMsg" aria-live="polite">Each part is about 1,100 words and takes Claude around 20 to 40 seconds.${parts>20?' A whole manuscript uses a good share of your Claude plan, so you may hit your limit partway. If that happens, wait and tap again; it starts over for the scope you pick, so a chapter at a time is the safest way to finish.':''}</p>`}
+function panel(){
+const P=$('panel');if(!R)return;
+if(cat==='summary'){P.innerHTML=summary();return}
+const list=inList(cat);let items;
+const rwOk=sample&&!['overused','spelling'].includes(cat);
+const chName=f=>scope<0&&chapters.length>1?(chapters[chapterOf(f.s)]?.name||'')+'. ':'';
+if(cat==='overused')items=R.top.map(([w,n])=>{const i=list.findIndex(f=>f.msg.startsWith('“'+w+'”'));return `<li><button class="jump" data-i="${i}"><span class="ctx"><b>${esc(w)}</b></span><span class="msg">Used ${n} times${i<0?' (not in this chapter)':''}</span></button></li>`}).join('');
+else items=list.slice(0,200).map((f,i)=>{
+let a='';
+if(f.fix!==undefined&&f.fix!==text.slice(f.s,f.e))a+=`<button data-fix="${i}">${f.fix?'Change to “'+esc(f.fix.length>40?f.fix.slice(0,40)+'…':f.fix)+'”':'Delete it'}</button>`;
+if(cat==='spelling')a+=`<button data-sug="${i}">Suggest</button><button data-add="${i}">Add to My words</button>`;
+if(rwOk)a+=`<button data-rw="${i}">Rewrite sentence</button>`;
+return `<li><button class="jump" data-i="${i}"><span class="ctx">${ctx(f)}</span><span class="msg">${esc(chName(f)+f.msg)}</span></button>${a?`<div class="acts" id="a${i}">${a}</div>`:''}</li>`}).join('');
+const n=n4(cat);
+let note='';
+if(cat==='spelling'&&spellState==='loading')note='<p aria-live="polite">Loading the dictionary…</p>';
+if(cat==='spelling'&&spellState==='off')note='<p>Spellcheck could not load here. Your phone’s spellcheck still works in the Write tab.</p>';
+const big=BIG();
+P.innerHTML=`<h2>${esc(NAME[cat])}: ${n.toLocaleString()} found</h2><p class="why">${esc(WHY[cat])}</p>${cat==='claude'?claudeTop():''}${cat==='lt'?ltTop():''}${note}
+${n?`<div class="tools"><button id="speak">Read these aloud</button></div><ul class="rows">${items}</ul>${list.length>200&&cat!=='overused'?`<p class="msg">Showing the first 200 of ${list.length.toLocaleString()}. Pick one chapter above to see the rest.</p>`:''}`:(cat==='claude'||cat==='lt'||note)?'':'<p>Nothing flagged here. Nice work.</p>'}
+${big?'<p class="msg">The manuscript is too long to show highlighted all at once. Tap any item to open its chapter with highlights.</p>':`<h2>In your text</h2><p class="msg">Highlights show every hit. You can also edit in the Write tab, then check again.</p><div class="marked">${marked(list)}</div>`}`}
+function speakText(){
+if(cat==='summary'){const s=curStats();return `${s.words} words, ${s.sents} sentences. Reading ease ${s.ease}, ${ease(s.ease)}. Sentences average ${s.avg} words. `+CATS.slice(1).map(([c,n])=>`${n}: ${n4(c)}.`).join(' ')}
+if(cat==='overused')return R.top.map(([w,n])=>`${w}, ${n} times.`).join(' ');
+return inList(cat).slice(0,60).map(f=>`${text.slice(f.s,f.e)}. ${f.msg}`).join(' ')}
+let talking=false;
+function speak(btn){try{const ss=speechSynthesis;if(talking){ss.cancel();talking=false;btn.textContent='Read aloud';return}const u=new SpeechSynthesisUtterance(speakText());u.onend=u.onerror=()=>{talking=false;if(btn.isConnected)btn.textContent='Read aloud'};talking=true;btn.textContent='Stop reading';ss.speak(u)}catch(e){btn.textContent='Reading aloud is not available here'}}
+const sentenceAt=pos=>{const lo=Math.max(0,pos-2000);return sentences(text.slice(lo,pos+2000)).map(x=>({s:x.s+lo,e:x.e+lo})).find(x=>pos>=x.s&&pos<=x.e)};
+function flash(pos){const m=$('m'+pos);if(!m)return false;document.querySelectorAll('mark.flash').forEach(x=>x.classList.remove('flash'));m.classList.add('flash');m.scrollIntoView({block:'center',behavior:'smooth'});return true}
+
+$('tWrite').onclick=()=>setTab('write');
+$('tReview').onclick=()=>setTab('review');
+$('go').onclick=()=>{cat='summary';setTab('review');scrollTo(0,0)};
+$('scope').onchange=e=>{scope=+e.target.value;chips();panel()};
+$('rwSel').onclick=()=>{const s=draft.selectionStart,e=draft.selectionEnd;if(e>s)openRewrite(s,e);else $('status').textContent='Select some text in your manuscript first, then tap Rewrite selected text.'};
+let tm;draft.addEventListener('input',()=>{text=draft.value;$('sampleNote').hidden=true;clearTimeout(tm);tm=setTimeout(()=>{save();count()},600)});
+$('myWords').addEventListener('input',e=>{my=new Set(e.target.value.split(/\n/).map(w=>norm(w.trim()).toLowerCase()).filter(Boolean));saveWords()});
+function loadScript(src){return new Promise((ok,no)=>{if(window.mammoth)return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.append(s)})}
+$('file').onchange=async e=>{
+const files=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));e.target.value='';if(!files.length)return;
+$('status').textContent=`Opening ${files.length} file${files.length>1?'s':''}…`;
+try{
+const parts=[];
+for(const f of files){let t;
+if(/\.docx$/i.test(f.name)){await loadScript('mammoth.js');t=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value}
+else if(/\.doc$/i.test(f.name)){$('status').textContent=`${f.name} is an old Word format. Save it as .docx and try again.`;return}
+else t=await f.text();
+t=t.replace(/\r\n?/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+if(files.length>1&&!findChapters(t+'\n\nChapter 999').length)t='### '+f.name.replace(/\.[^.]+$/,'')+'\n\n'+t;
+parts.push(t)}
+draft.value=text=parts.join('\n\n');notes=[];lt=[];saveLT();scope=-1;count();save();$('sampleNote').hidden=true;
+chapters=findChapters(text);
+$('status').textContent=`Opened ${files.length} file${files.length>1?'s':''}: ${words(text).length.toLocaleString()} words${chapters.length>1?`, ${chapters.length} chapters found`:''}. Tap Check my writing.`;
+}catch(err){$('status').textContent='That file could not be opened. Try saving it as .docx or .txt.'}};
+$('copy').onclick=()=>{navigator.clipboard.writeText(text).then(()=>$('status').textContent='Copied.',()=>{draft.select();$('status').textContent='Text selected. Use your phone’s copy.'})};
+let armed=0;$('clear').onclick=e=>{const b=e.currentTarget;if(!armed){armed=1;b.textContent='Tap again to clear';setTimeout(()=>{armed=0;b.textContent='Clear'},4000);return}armed=0;b.textContent='Clear';draft.value=text='';notes=[];lt=[];saveLT();scope=-1;count();save();$('status').textContent='Cleared.'};
+$('chips').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;cat=b.dataset.c;chips();panel()};
+$('panel').onclick=async e=>{
+const t=e.target.closest('button');if(!t)return;
+const list=inList(cat),d=t.dataset;
+if(d.ch!==undefined){scope=+d.ch;$('scope').value=d.ch;chips();panel();$('scopeBar').scrollIntoView({block:'start'});return}
+if(d.go){cat=d.go;chips();panel();$('chips').scrollIntoView({block:'start'});return}
+if(t.id==='speak'){speak(t);return}
+if(t.id==='deepGo'){runDeep();return}
+if(t.id==='deepStop'){deep?.ctl.abort();return}
+if(t.id==='ltGo'){runLT();return}
+if(t.id==='ltStop'){if(ltRun)ltRun.stop=true;return}
+if(d.fix){const f=list[+d.fix];applyFix(f.s,f.e,text.slice(f.s,f.e),f.fix);return}
+if(d.add){const f=list[+d.add];my.add(text.slice(f.s,f.e).toLowerCase());$('myWords').value=[...my].join('\n');saveWords();R=analyze(text);chips();panel();return}
+if(d.rw){const f=list[+d.rw];const s=sentenceAt(f.s)||{s:f.s,e:f.e};openRewrite(s.s,s.e);return}
+if(d.sug){const f=list[+d.sug],w=text.slice(f.s,f.e);t.disabled=true;t.textContent='Looking…';const r=await ask({op:'suggest',word:w});const box=$('a'+d.sug);t.remove();
+if(!r.sug||!r.sug.length){box.insertAdjacentHTML('beforeend','<span class="msg">No suggestions.</span>');return}
+r.sug.slice().reverse().forEach(sg=>{const b=document.createElement('button');b.textContent=sg;b.onclick=()=>applyFix(f.s,f.e,w,sg);box.prepend(b)});return}
+if(d.i!==undefined){const f=list[+d.i];if(!f)return;if(flash(f.s))return;
+const ci=chapterOf(f.s);if(ci<0)return;scope=ci;$('scope').value=String(ci);chips();panel();requestAnimationFrame(()=>flash(f.s))}};
+
+function start(d){
+let stored=null,sw=null;try{stored=localStorage.getItem(KEY);sw=localStorage.getItem(WKEY)}catch(e){}
+text=d&&typeof d.text==='string'?d.text:(stored!==null?stored:SAMPLE);
+if(stored===null&&!(d&&d.text))$('sampleNote').hidden=false;
+const mw=d&&Array.isArray(d.my)?d.my:(sw?sw.split('\n'):[]);my=new Set(mw.map(w=>w.trim().toLowerCase()).filter(Boolean));$('myWords').value=[...my].join('\n');
+if(d&&Array.isArray(d.notes))notes=d.notes;
+try{const l=JSON.parse(localStorage.getItem(LKEY)||'[]');if(Array.isArray(l))lt=l}catch(e){}
+if(d&&Number.isInteger(d.scope))scope=d.scope;
+draft.value=text;count();
+if(d&&d.cat&&NAME[d.cat])cat=d.cat;
+setTab(d&&d.tab==='review'?'review':'write');
+}
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({text,tab,cat,notes,scope,my:[...my]}));
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>
